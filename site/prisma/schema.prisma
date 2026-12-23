@@ -1,0 +1,107 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+enum Role {
+  CUSTOMER
+  PARTNER
+  ADMIN
+}
+enum OfferStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  REJECTED
+}
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  READY
+  COLLECTED
+  CANCELLED
+}
+model User {
+  id Int @id @default(autoincrement())
+  email String @unique
+  name String
+  password String
+  role Role
+  enabled Boolean @default(true)
+  sessions Session[]
+  venue Venue?
+  bookings Booking[]
+  favorites Favorite[]
+}
+model Session {
+  id String @id
+  userId Int
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expires DateTime
+  @@index([userId])
+}
+model LoginRate {
+  key String @id
+  count Int
+  until DateTime
+}
+model Venue {
+  id Int @id @default(autoincrement())
+  ownerId Int @unique
+  owner User @relation(fields: [ownerId], references: [id])
+  name String
+  address String
+  description String
+  lat Float?
+  lon Float?
+  approved Boolean @default(false)
+  offers Offer[]
+}
+model Offer {
+  id Int @id @default(autoincrement())
+  title String
+  venue String
+  venueId Int?
+  place Venue? @relation(fields: [venueId], references: [id])
+  category String
+  description String
+  ingredients String @default("")
+  allergens String @default("")
+  storage String @default("")
+  expiresAt DateTime?
+  pickupStart DateTime?
+  pickupEnd DateTime?
+  photo String?
+  status OfferStatus @default(ACTIVE)
+  address String
+  pickup String
+  price Int
+  oldPrice Int
+  quantity Int
+  createdAt DateTime @default(now())
+  bookings Booking[]
+  favorites Favorite[]
+}
+model Booking {
+  id Int @id @default(autoincrement())
+  offerId Int
+  offer Offer @relation(fields: [offerId], references: [id])
+  userId Int?
+  user User? @relation(fields: [userId], references: [id])
+  customer String
+  phone String
+  status BookingStatus @default(PENDING)
+  price Int?
+  oldPrice Int?
+  lookupHash String? @unique
+  createdAt DateTime @default(now())
+}
+model Favorite {
+  userId Int
+  offerId Int
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offer Offer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  @@id([userId, offerId])
+}

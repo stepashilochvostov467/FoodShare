@@ -1,0 +1,53 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { MobileNav, SiteHeader } from '../site-nav';
+import { cabinetPath } from '../../lib/cabinet-path';
+
+export default function LoginForm() {
+  const [register, setRegister] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    setPending(true);
+    setError('');
+    try {
+      const response = await fetch('/api/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...fields, action: register ? 'register' : 'login' }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? 'Не удалось войти');
+      window.location.replace(cabinetPath[result.role as keyof typeof cabinetPath]);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Не удалось подключиться к серверу');
+      setPending(false);
+    }
+  }
+
+  return <><SiteHeader/>
+    <main className="wrap portal">
+      <div className="portal-heading"><h1>{register ? 'Создать аккаунт' : 'Вход в FoodShare'}</h1></div>
+      <div className="portal-columns portal-login"><section className="portal-panel">
+        {!register && <p>Войди с почтой и паролем. Сайт откроет твой кабинет.</p>}
+        {error && <div className="notice error" role="alert">{error}</div>}
+        <form key={String(register)} onSubmit={submit}>
+          {register && <><label>Тип аккаунта<select name="role"><option value="CUSTOMER">Покупатель</option><option value="PARTNER">Партнёр</option></select></label>
+            <label>Имя<input name="name" required maxLength={160} autoComplete="name"/></label></>}
+          <label>Почта<input name="email" type="email" required autoComplete="username"/></label>
+          <label>Пароль<input name="password" type="password" required minLength={10} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'}/></label>
+          <button className="primary" disabled={pending}>{pending ? 'Подождите…' : register ? 'Зарегистрироваться' : 'Войти'}</button>
+        </form>
+        <button className="text-button" disabled={pending} onClick={() => {setRegister(!register); setError('');}}>
+          {register ? 'У меня уже есть аккаунт' : 'Создать аккаунт'}
+        </button>
+      </section></div>
+    </main>
+    <MobileNav active="profile"/>
+  </>;
+}
+
