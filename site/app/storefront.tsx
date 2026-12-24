@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Clock, Gift, Heart, MapPin, Search, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, Check, Clock, Gift, Heart, MapPin, Search, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
 import { MobileNav, SiteHeader } from './site-nav';
 import OfferMap, { type MapVenue } from './offer-map';
 import { kirov } from './map-canvas';
@@ -76,6 +76,9 @@ export default function Storefront({ catalogPage = false, yandexKey, mapVenues =
   const [filters, setFilters] = useState(false);
   const [selected, setSelected] = useState<Offer | null>(null);
   const [cart, setCart] = useState<Cart>({});
+  const [added, setAdded] = useState(false);
+  const [liked, setLiked] = useState<number | null>(null);
+  const results = useRef<HTMLDivElement>(null);
   const [cartNotice, setCartNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -115,6 +118,41 @@ export default function Storefront({ catalogPage = false, yandexKey, mapVenues =
     return true;
   }), [offers, category, query, maxPrice, radius, day, time]);
 
+  useEffect(() => {
+    if (!catalogPage || loading || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const animation = results.current?.animate(
+      [{ opacity: 0.62, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 180, easing: 'ease-out' }
+    );
+    return () => animation?.cancel();
+  }, [catalogPage, filtered, loading]);
+
+  function closeOffer() {
+    setSelected(null);
+    setError('');
+    setAdded(false);
+  }
+
+  useEffect(() => {
+    if (!added) return;
+    const timer = window.setTimeout(closeOffer, 850);
+    return () => window.clearTimeout(timer);
+  }, [added]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') closeOffer();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [selected]);
+
   const mapOffers = useMemo(() => filtered.flatMap(offer =>
     offer.quantity > 0 && offer.venueId != null
       ? [{ id: offer.id, title: offer.title, venueId: offer.venueId, price: offer.price, quantity: offer.quantity }] : []
@@ -122,7 +160,9 @@ export default function Storefront({ catalogPage = false, yandexKey, mapVenues =
   const accountLink = account?.role === 'ADMIN' ? '/admin' : account?.role === 'PARTNER' ? '/partner' : account ? '/customer' : '/login';
 
   function open(offer: Offer) {
-    setError(''); setSelected(offer);
+    setCartNotice('');
+    setError('');
+    setSelected(offer);
   }
 
   function addToCart(offer: Offer) {
@@ -135,7 +175,7 @@ export default function Storefront({ catalogPage = false, yandexKey, mapVenues =
     next[String(offer.id)] = current + 1;
     saveCart(next);
     setCart(next);
-    setSelected(null);
+    setAdded(true);
     setError('');
     setCartNotice('Бокс добавлен в корзину');
   }
@@ -146,6 +186,7 @@ export default function Storefront({ catalogPage = false, yandexKey, mapVenues =
     setError('');
     try {
       await request('/api/cabinet', { action: 'favorite', id: offer.id, enabled });
+      setLiked(enabled ? offer.id : null);
       setFavorites(previous => enabled ? [...previous, offer.id] : previous.filter(id => id !== offer.id));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Ошибка сохранения');
@@ -166,7 +207,7 @@ export default function Storefront({ catalogPage = false, yandexKey, mapVenues =
       </div>}
       <section id="catalog" className="catalog wrap">
         <div className="heading"><div>{catalogPage ? <><h1>Каталог</h1><p>Найдите еду рядом</p></> : <h2>Свежие предложения рядом</h2>}</div>
-          <div className="catalog-heading-actions"><a className="secondary cart-link" href="/cart"><ShoppingCart size={17}/>Корзина{basketCount ? ` (${basketCount})` : ''}</a>{!catalogPage && <a className="catalog-link" href="/catalog">Смотреть все <ArrowRight size={16}/></a>}</div></div>
+          <div className="catalog-heading-actions"><a className="secondary cart-link" href="/cart"><ShoppingCart size={17}/>Корзина{basketCount > 0 && <span key={basketCount} className={cartNotice ? 'cart-bump' : undefined}>({basketCount})</span>}</a>{!catalogPage && <a className="catalog-link" href="/catalog">Смотреть все <ArrowRight size={16}/></a>}</div></div>
         {catalogPage && <><div className="toolbar">
           <label className="search"><Search size={18}/><input aria-label="Поиск боксов" placeholder="Поиск по блюду или заведению" value={query} onChange={event => setQuery(event.target.value)}/></label>
           <button className="secondary filters-toggle" aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={17}/>Фильтры</button>
@@ -189,10 +230,10 @@ export default function Storefront({ catalogPage = false, yandexKey, mapVenues =
         <div className="catalog-results">
         {catalogPage && <h2>Предложения рядом</h2>}
         {error && !selected && <div className="notice error" role="alert">{error}</div>}
-        <div className="cards">{items.map((offer) => <article id={'box-' + offer.id} className="card" key={offer.id}>
+        <div ref={results} className="cards">{items.map((offer) => <article id={'box-' + offer.id} className="card" key={offer.id}>
           <div className="card-image"><BoxPhoto offer={offer}/>
             {offer.oldPrice > offer.price && <span className="badge">−{Math.round((1 - offer.price / offer.oldPrice) * 100)}%</span>}<span className="category">{offer.category}</span>
-            {account?.role === 'CUSTOMER' && <button className="favorite" aria-label={favorites.includes(offer.id) ? 'Убрать из избранного' : 'В избранное'} aria-pressed={favorites.includes(offer.id)} disabled={busy} onClick={() => favorite(offer)}><Heart size={20} fill={favorites.includes(offer.id) ? 'currentColor' : 'none'}/></button>}
+            {account?.role === 'CUSTOMER' && <button className="favorite" aria-label={favorites.includes(offer.id) ? 'Убрать из избранного' : 'В избранное'} aria-pressed={favorites.includes(offer.id)} disabled={busy} onClick={() => favorite(offer)}><Heart className={liked === offer.id ? "heart-pop" : undefined} onAnimationEnd={() => setLiked(null)} size={20}/></button>}
           </div><div className="card-body"><h3><button className="card-title" onClick={() => open(offer)}>{offer.title}</button></h3><div className="venue">{offer.place?.name ?? offer.venue}</div>
             <p className="description">{offer.description}</p><div className="info"><Clock size={15}/>{offer.pickup}</div>
             <div className="info"><MapPin size={15}/>{offer.place?.address ?? offer.address}{distance(offer) !== null && ' · ' + distance(offer)?.toFixed(1) + ' км от центра'}</div>
@@ -205,13 +246,13 @@ export default function Storefront({ catalogPage = false, yandexKey, mapVenues =
     </main>
     <footer><div className="wrap footer"><p>FoodShare · Спасаем еду вместе</p><div className="account-links"><a href="/for-venues">Для заведений</a><a href={accountLink}>{account ? 'Аккаунт' : 'Вход'}</a></div></div></footer>
     <MobileNav active={active} role={account?.role}/>
-    <div className={cartNotice ? 'cart-notification' : undefined}>
-      <span role="status">{cartNotice}</span>
-      {cartNotice && <><a className="secondary" href="/cart">В корзину ({basketCount})</a><button type="button" className="secondary icon-button" aria-label="Закрыть уведомление" onClick={() => setCartNotice('')}><X size={17}/></button></>}
+    <div key={basketCount} className={cartNotice && !selected ? 'cart-notification' : undefined}>
+      <span role="status">{!selected && cartNotice}</span>
+      {cartNotice && !selected && <><a className="secondary" href="/cart">В корзину ({basketCount})</a><button type="button" className="secondary icon-button" aria-label="Закрыть уведомление" onClick={() => setCartNotice('')}><X size={17}/></button></>}
     </div>
-    {selected && <div className="overlay" onClick={() => { if (!busy) { setSelected(null); setError(''); } }}>
+    {selected && <div className="overlay" onClick={closeOffer}>
       <section className="modal offer-dialog" role="dialog" aria-modal="true" aria-labelledby="box-title" onClick={event => event.stopPropagation()}>
-        <button className="close" disabled={busy} onClick={() => { setSelected(null); setError(''); }} aria-label="Закрыть"><X/></button>
+        <button className="close" disabled={busy} onClick={closeOffer} aria-label="Закрыть"><X/></button>
         <h2 id="box-title">{selected.title}</h2>
         <div className="dialog-layout"><div className="dialog-media"><div className="card-image"><BoxPhoto offer={selected}/></div>
           <div className="dialog-summary"><p>{selected.venue} · {selected.address}</p></div></div>
@@ -220,7 +261,9 @@ export default function Storefront({ catalogPage = false, yandexKey, mapVenues =
         <p>{selected.description}</p><dl className="box-facts"><dt>Состав</dt><dd>{selected.ingredients || 'Не указан'}</dd><dt>Аллергены</dt><dd>{selected.allergens || 'Не указаны'}</dd><dt>Хранение</dt><dd>{selected.storage || 'Не указано'}</dd><dt>Годен до</dt><dd>{selected.expiresAt ? date.format(new Date(selected.expiresAt)) : 'Не указано'}</dd></dl>
           {selected.place?.owner?.phone && <p>Телефон заведения: <a href={'tel:' + selected.place.owner.phone.replace(/[^\d+]/g, '')}>{selected.place.owner.phone}</a></p>}
           {account && account.role !== 'CUSTOMER' ? <p>Для бронирования используйте аккаунт покупателя или выйдите из кабинета.</p>
-            : <button className="primary wide" disabled={!selected.quantity} onClick={() => addToCart(selected)}>{selected.quantity ? 'Добавить в корзину' : 'Боксы закончились'}</button>}
+            : <button className="primary wide add-box" disabled={added || !selected.quantity} onClick={() => addToCart(selected)}>
+                {added ? <span className="box-added" role="status"><Check size={19}/>Добавлено</span> : selected.quantity ? 'Добавить в корзину' : 'Боксы закончились'}
+              </button>}
         {error && <div className="notice error" role="alert">{error}</div>}
         </div></div>
       </section></div>}
