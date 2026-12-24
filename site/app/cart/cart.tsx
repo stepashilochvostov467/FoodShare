@@ -7,10 +7,9 @@ import { cartCount, readCart, saveCart, type Cart } from '../../lib/cart';
 
 type Offer = { id: number; title: string; venue: string; price: number; oldPrice: number; quantity: number; pickup: string; address: string };
 type Account = { name: string; phone: string | null; role: 'CUSTOMER' | 'PARTNER' | 'ADMIN' };
-type ReceiptItem = { id: number; title: string; venue: string; pickup: string; contactPhone?: string | null; quantity: number; price: number; code: string };
+type ReceiptItem = { id: number; title: string; venue: string; pickup: string; contactPhone?: string | null; quantity: number; price: number };
 
 const money = (value: number) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 }).format(value / 100);
-const receiptKey = 'foodshare_last_receipt';
 
 async function request(path: string, data?: object) {
   const response = await fetch(path, data ? {
@@ -37,10 +36,7 @@ export default function CartPage() {
   useEffect(() => {
     const syncCart = () => setCart(readCart());
     syncCart();
-    try {
-      const savedReceipt = JSON.parse(localStorage.getItem(receiptKey) ?? 'null');
-      if (Array.isArray(savedReceipt)) setReceipt(savedReceipt as ReceiptItem[]);
-    } catch { /* Ignore damaged browser storage. */ }
+    try { localStorage.removeItem('foodshare_last_receipt'); } catch { /* Storage may be disabled. */ }
     window.addEventListener('foodshare-cart-change', syncCart);
     window.addEventListener('storage', syncCart);
     void Promise.all([
@@ -87,7 +83,7 @@ export default function CartPage() {
         phone: checkoutPhone,
       });
       setReceipt(result.orders as ReceiptItem[]);
-      localStorage.setItem(receiptKey, JSON.stringify(result.orders));
+      setPaymentStep(false);
       saveCart({});
       setCart({});
     } catch (e) {
@@ -117,16 +113,15 @@ export default function CartPage() {
       {loading && <p>Загружаем корзину…</p>}
       {error && <div className="notice error" role="alert">{error}</div>}
       {receipt && <section className="portal-panel pickup-receipt" role="status">
-        <h2>Заказ оформлен</h2>
-        <p>Заказ подтверждён. Денежные средства не списывались.</p>
-        <p>Покажите партнёру код получения каждой позиции.</p>
+        <h2>{receipt.length === 1 ? 'Заказ оплачен' : 'Заказы оплачены'}</h2>
+        <p>Код получения появится в разделе «Мои заказы» после подтверждения заведением. Дождитесь статуса «Готов к выдаче» перед визитом.</p>
         {receipt.map(item => <div className="pickup-receipt-item" key={item.id}>
           <div><strong>№{item.id} · {item.title}</strong><p>{item.venue} · {item.quantity} шт. · {item.pickup}</p>{item.contactPhone && <p>Телефон заведения: <a href={'tel:' + item.contactPhone.replace(/[^\d+]/g, '')}>{item.contactPhone}</a></p>}</div>
-          <code className="pickup-code">{item.code}</code>
+          <strong>{money(item.price * item.quantity)}</strong>
         </div>)}
         <div className="controls pickup-receipt-actions">
           {account?.role === 'CUSTOMER' && <a className="secondary" href="/customer#orders">Мои заказы</a>}
-          <button type="button" className="secondary" onClick={() => { localStorage.removeItem(receiptKey); setReceipt(null); }}>Я записал код</button>
+          <a className="secondary" href="/catalog">Вернуться в каталог</a>
         </div>
       </section>}
       {!loading && !receipt && !items.length && <section className="portal-panel"><p>Корзина пуста.</p><a className="primary" href="/catalog">Выбрать боксы</a></section>}
@@ -165,12 +160,12 @@ export default function CartPage() {
         </form></section>}
         {accountReady && account?.role === 'CUSTOMER' && paymentStep && <section className="portal-panel mock-payment">
           <h2>Оплата заказа</h2>
-          <p className="payment-notice">Оплата через сайт пока не подключена. Денежные средства не списываются.</p>
+          <p className="payment-notice">Подтвердите оплату на сайте. Деньги не списываются.</p>
           <div className="payment-summary"><span>К оплате</span><strong>{money(total)}</strong></div>
-          <div className="controls"><button type="button" className="primary checkout-submit" disabled={busy || items.some(item => !item.offer)} onClick={() => void completePayment()}>{busy ? 'Обрабатываем заказ…' : 'Подтвердить заказ'}</button><button type="button" className="secondary" disabled={busy} onClick={() => setPaymentStep(false)}>Назад к заказу</button></div>
+          <div className="controls"><button type="button" className="primary checkout-submit" disabled={busy || items.some(item => !item.offer)} onClick={() => void completePayment()}>{busy ? 'Обрабатываем оплату…' : 'Оплатить заказ'}</button><button type="button" className="secondary" disabled={busy} onClick={() => setPaymentStep(false)}>Назад к заказу</button></div>
         </section>}
       </>}
     </main>
-    <MobileNav active="catalog" accountLink={accountLink} role={account?.role}/>
+    <MobileNav active="catalog" role={account?.role}/>
   </>;
 }

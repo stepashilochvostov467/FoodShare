@@ -1,4 +1,4 @@
-import { ArrowRight, BadgeCheck, Boxes, ChartNoAxesCombined, Clock3, Handshake, Leaf, Phone } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Boxes, ChartNoAxesCombined, Handshake, Leaf, Phone } from 'lucide-react';
 import { currentUser } from '../../lib/auth';
 import { db } from '../../lib/db';
 import { cabinetPath } from '../../lib/cabinet-path';
@@ -63,8 +63,7 @@ export default async function ForVenuesPage() {
           ? <a className="primary" href="/partner">В кабинет<ArrowRight size={17}/></a>
           : <PartnerSignup label="Подключить заведение" signedIn={!!user}/>}
       </section>
-      <div className="venues-footnote"><Clock3 size={15}/> Оплата и комиссии на сайте пока не подключены. Бронирование и выдача доступны через кабинет партнёра.</div>
     </main>
-    <MobileNav active="venues" accountLink={accountLink} role={user?.role}/>
+    <MobileNav active="venues" role={user?.role}/>
   </>;
 }

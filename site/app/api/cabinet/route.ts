@@ -19,6 +19,7 @@ const bookingDetails = { offer: bookingOffer };
 const newest = { id: 'desc' } as const;
 const transitions: Record<BookingStatus, BookingStatus[]> = {
   PENDING: ['CONFIRMED', 'CANCELLED'],
+  PAID: ['CONFIRMED', 'CANCELLED'],
   CONFIRMED: ['READY', 'CANCELLED'],
   READY: ['COLLECTED', 'CANCELLED'],
   COLLECTED: [],
@@ -40,7 +41,10 @@ export async function GET() {
         db.booking.findMany({ where: { userId: user.id }, include: bookingDetails, orderBy: newest }),
         db.favorite.findMany({ where: { userId: user.id, offer: availableOffers() }, include: { offer: { include: offerDetails } } }),
       ]);
-      const customerBookings = bookings.map(({ lookupHash: _lookupHash, consentedAt: _consentedAt, ...booking }) => booking);
+      const customerBookings = bookings.map(({ pickupCode, lookupHash: _lookupHash, consentedAt: _consentedAt, ...booking }) => ({
+        ...booking,
+        pickupCode: booking.status === 'CONFIRMED' || booking.status === 'READY' ? pickupCode : null,
+      }));
       return NextResponse.json({ user, bookings: customerBookings, favorites: favorites.map(item => offerData(item.offer)) }, { headers });
     }
     if (user.role === 'PARTNER') {
@@ -112,8 +116,9 @@ export async function POST(req: Request) {
       await db.$transaction(async tx => {
         const booking = await tx.booking.findFirst({ where: { ...scope, id } });
         if (!booking) throw new InputError('Заказ не найден', 404);
+        const canCustomerCancel = booking.status === 'PENDING' || booking.status === 'PAID';
         if (!transitions[booking.status].includes(next) ||
-          (user.role === 'CUSTOMER' && (next !== 'CANCELLED' || booking.status !== 'PENDING'))) {
+          (user.role === 'CUSTOMER' && (next !== 'CANCELLED' || !canCustomerCancel))) {
           throw new InputError('Такое изменение статуса недоступно', 409);
         }
         if (next === 'COLLECTED' && user.role === 'PARTNER') {

@@ -81,6 +81,8 @@ html { scroll-padding-top: 20px; }
 .pickup-receipt-item p { margin: 5px 0 0; }
 .pickup-receipt-actions { margin-top: 16px; }
 .pickup-receipt-actions > a { text-decoration: none; }
+.cart-notification { position: fixed; right: 20px; bottom: 20px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: min(440px, calc(100% - 32px)); padding: 12px; border: 1px solid #b7d8c0; border-radius: 12px; background: white; box-shadow: 0 6px 25px #14291f25; }
+.cart-notification [role="status"] { flex: 1 1 140px; font-weight: 650; }
 .catalog-heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .catalog-heading-actions .cart-link { color: #15583d; }
 .catalog-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 20px; }
@@ -130,8 +132,8 @@ html { scroll-padding-top: 20px; }
 .partner-signup-dialog > .notice { margin-top: 16px; }
 .partner-signup-actions { margin-top: 20px; }
 .partner-signup-actions button { min-height: 44px; padding: 10px 14px; justify-content: center; }
-.venues-footnote { display: flex; align-items: center; gap: 8px; margin: 18px 4px 0; color: #718078; font-size: 12px; }
 @media (max-width: 700px) {
+  .cart-notification { right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); }
   .site-header .nav { gap: 8px; }
   .account-link { min-height: 40px; padding: 0 11px; font-size: 13px; }
   .site-header .nav nav a[aria-current="page"]::after { display: none; }
@@ -163,7 +165,6 @@ html { scroll-padding-top: 20px; }
   .venues-bottom-cta { align-items: flex-start; flex-wrap: wrap; margin-top: 48px; }
   .venues-bottom-cta > div { flex-basis: calc(100% - 65px); }
   .venues-bottom-cta > .primary { width: 100%; }
-  .venues-footnote { align-items: flex-start; }
 }
 @media (max-width: 480px) {
   .account-link { padding: 0 9px; }

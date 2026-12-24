@@ -15,12 +15,13 @@ type Data = { user: User; mapKeyConfigured?: boolean; venue?: Venue; venues?: Ve
 const roles = { CUSTOMER: 'Покупатель', PARTNER: 'Партнёр', ADMIN: 'Администратор' };
 const links = { CUSTOMER: '/customer', PARTNER: '/partner', ADMIN: '/admin' };
 const statuses: Record<string, string> = {
-  PENDING: 'Ожидает подтверждения', CONFIRMED: 'Подтверждён', READY: 'Готов к выдаче',
+  PENDING: 'Ожидает подтверждения', PAID: 'Оплачен', CONFIRMED: 'Подтверждён', READY: 'Готов к выдаче',
   COLLECTED: 'Выдан', CANCELLED: 'Отменён', DRAFT: 'Ожидает одобрения заведения',
   ACTIVE: 'Опубликован', PAUSED: 'На паузе', REJECTED: 'Снят администратором', PENDING_REVIEW: 'На проверке у администратора',
 };
 const transitions: Record<string, string[]> = {
-  PENDING: ['CONFIRMED', 'CANCELLED'], CONFIRMED: ['READY', 'CANCELLED'], READY: ['COLLECTED', 'CANCELLED'],
+  PENDING: ['CONFIRMED', 'CANCELLED'], PAID: ['CONFIRMED', 'CANCELLED'],
+  CONFIRMED: ['READY', 'CANCELLED'], READY: ['COLLECTED', 'CANCELLED'],
 };
 const money = (value: number) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 }).format(value / 100);
 const localDate = (date?: string) => date ? new Date(new Date(date).getTime() + 3 * 3600000).toISOString().slice(0, 16) : '';
@@ -101,8 +102,39 @@ export default function Portal({ role }: { role: Role }) {
   }, [role]);
 
   useEffect(() => {
-    if (role === 'PARTNER' && window.location.hash === '#orders') setPartnerTab('orders');
+    if (role !== 'PARTNER') return;
+    const syncTab = () => setPartnerTab(window.location.hash === '#orders' ? 'orders' : 'workspace');
+    syncTab();
+    window.addEventListener('hashchange', syncTab);
+    return () => window.removeEventListener('hashchange', syncTab);
   }, [role]);
+
+  const hasActiveCustomerOrders = role === 'CUSTOMER' && data?.bookings.some(order => order.status !== 'COLLECTED' && order.status !== 'CANCELLED');
+
+  useEffect(() => {
+    if (!hasActiveCustomerOrders || pending) return;
+    let active = true;
+    let refreshing = false;
+    async function refreshOrders() {
+      if (refreshing || document.hidden) return;
+      refreshing = true;
+      try {
+        const { bookings } = await api('/api/cabinet') as Data;
+        if (active) setData(current => current ? { ...current, bookings } : current);
+      } catch {
+        // The next refresh can recover from a temporary connection error.
+      } finally {
+        refreshing = false;
+      }
+    }
+    const interval = window.setInterval(refreshOrders, 8000);
+    document.addEventListener('visibilitychange', refreshOrders);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshOrders);
+    };
+  }, [hasActiveCustomerOrders, pending]);
 
   async function run(work: () => Promise<void>, success = '') {
     setPending(true);
@@ -316,13 +348,14 @@ export default function Portal({ role }: { role: Role }) {
         {role === "CUSTOMER" && <div className="order-tabs tabs" aria-label="Список заказов"><button className={orderTab === "active" ? "active" : ""} onClick={() => setOrderTab("active")}>Активные</button><button className={orderTab === "history" ? "active" : ""} onClick={() => setOrderTab("history")}>История</button></div>}
         {!visibleOrders.length && <p>В этом списке пока нет заказов.</p>}
         {visibleOrders.map(order => <div className="record" key={order.id}>
-          <div><strong>№{order.id} · {order.offer.title}</strong><p>{statuses[order.status]} · {order.quantity} шт. · {money((order.price ?? order.offer.price) * order.quantity)} · деньги не списывались</p>
+          <div><strong>№{order.id} · {order.offer.title}</strong><p>{statuses[order.status]} · {order.quantity} шт. · {money((order.price ?? order.offer.price) * order.quantity)}</p>
           <p>{order.offer.pickup} · {order.offer.address}</p>
+          {role === 'CUSTOMER' && (order.status === 'PENDING' || order.status === 'PAID') && <p>Код появится, когда заведение подтвердит заказ.</p>}
           {role === 'CUSTOMER' && order.offer.place?.owner?.phone && <p>Телефон заведения: <a href={'tel:' + order.offer.place.owner.phone.replace(/[^\d+]/g, '')}>{order.offer.place.owner.phone}</a></p>}
           {role === 'PARTNER' && <p>Покупатель: {order.customer} · {order.phone && <a href={'tel:' + order.phone.replace(/[^\d+]/g, '')}>Позвонить: {order.phone}</a>}</p>}
           {role === 'ADMIN' && <p>{order.customer} · {order.phone}</p>}
-          {role === 'CUSTOMER' && order.pickupCode && !['COLLECTED', 'CANCELLED'].includes(order.status) && <p className="pickup-code-line">Код получения: <code>{order.pickupCode}</code></p>}</div>
-          {role !== 'ADMIN' && <div className="controls">{(role === 'CUSTOMER' ? order.status === 'PENDING' ? ['CANCELLED'] : [] : (transitions[order.status] ?? []).filter(status => status !== 'COLLECTED')).map(status => <button key={status} className="secondary" disabled={pending} onClick={() => {
+          {role === 'CUSTOMER' && order.pickupCode && (order.status === 'CONFIRMED' || order.status === 'READY') && <p className="pickup-code-line">Код получения: <code>{order.pickupCode}</code></p>}</div>
+          {role !== 'ADMIN' && <div className="controls">{(role === 'CUSTOMER' ? (order.status === 'PENDING' || order.status === 'PAID') ? ['CANCELLED'] : [] : (transitions[order.status] ?? []).filter(status => status !== 'COLLECTED')).map(status => <button key={status} className="secondary" disabled={pending} onClick={() => {
             if (status === 'CANCELLED' && !window.confirm(`Отменить заказ №${order.id}? Бронь будет снята, а боксы вернутся в наличие.`)) return;
             void change({ action: 'bookingStatus', id: order.id, status });
           }}>{status === 'CANCELLED' ? 'Отменить заказ' : ({ CONFIRMED: 'Подтвердить', READY: 'Готов к выдаче' } as Record<string, string>)[status]}</button>)}
@@ -335,7 +368,7 @@ export default function Portal({ role }: { role: Role }) {
               <button className="secondary" disabled={pending}>Проверить и выдать</button>
             </form>}</div>}
         </div>)}</Group></div>}
-    </main><MobileNav active={activeSection === 'orders' ? 'orders' : 'profile'} accountLink={user ? links[user.role] : "/login"} role={role}/></>;
+    </main><MobileNav active={activeSection} role={role}/></>;
 }
 
 

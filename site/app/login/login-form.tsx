@@ -31,7 +31,7 @@ export default function LoginForm({ initialRegister = false, initialRole = 'CUST
     }
   }
 
-  return <><SiteHeader/>
+  return <><SiteHeader active="profile"/>
     <main className="wrap portal">
       <div className="portal-heading"><h1>{register ? 'Создать аккаунт' : 'Вход в FoodShare'}</h1></div>
       <div className="portal-columns portal-login"><section className="portal-panel">
@@ -51,7 +51,7 @@ export default function LoginForm({ initialRegister = false, initialRole = 'CUST
         </button>
       </section></div>
     </main>
-    <MobileNav active="profile"/>
+    <MobileNav/>
   </>;
 }
 

@@ -52,6 +52,7 @@ export async function POST(req: Request) {
             customer,
             phone,
             quantity: item.quantity,
+            status: 'PAID',
             pickupCode: code,
             lookupHash: digest(code),
             consentedAt: new Date(),
@@ -67,7 +68,6 @@ export async function POST(req: Request) {
           contactPhone: offer.place?.owner.phone ?? null,
           quantity: item.quantity,
           price: offer.price * item.quantity,
-          code,
         });
       }
       return created;

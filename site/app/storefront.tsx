@@ -73,6 +73,7 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
   const [filters, setFilters] = useState(false);
   const [selected, setSelected] = useState<Offer | null>(null);
   const [cart, setCart] = useState<Cart>({});
+  const [cartNotice, setCartNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -134,6 +135,7 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
     setCart(next);
     setSelected(null);
     setError('');
+    setCartNotice('Бокс добавлен в корзину');
   }
 
   async function favorite(offer: Offer) {
@@ -196,8 +198,12 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
         </div>
       </section>
     </main>
-    <footer><div className="wrap footer"><p>FoodShare · Спасаем еду вместе</p><div className="account-links"><a href="/partner">Для заведений</a><a href="/login">Вход</a></div></div></footer>
-    <MobileNav active={active} accountLink={accountLink} role={account?.role}/>
+    <footer><div className="wrap footer"><p>FoodShare · Спасаем еду вместе</p><div className="account-links"><a href="/for-venues">Для заведений</a><a href={accountLink}>{account ? 'Аккаунт' : 'Вход'}</a></div></div></footer>
+    <MobileNav active={active} role={account?.role}/>
+    <div className={cartNotice ? 'cart-notification' : undefined}>
+      <span role="status">{cartNotice}</span>
+      {cartNotice && <><a className="secondary" href="/cart">В корзину ({basketCount})</a><button type="button" className="secondary icon-button" aria-label="Закрыть уведомление" onClick={() => setCartNotice('')}><X size={17}/></button></>}
+    </div>
     {selected && <div className="overlay" onClick={() => { if (!busy) { setSelected(null); setError(''); } }}>
       <section className="modal offer-dialog" role="dialog" aria-modal="true" aria-labelledby="box-title" onClick={event => event.stopPropagation()}>
         <button className="close" disabled={busy} onClick={() => { setSelected(null); setError(''); }} aria-label="Закрыть"><X/></button>
@@ -205,7 +211,7 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
         <div className="dialog-layout"><div className="dialog-media"><div className="card-image"><BoxPhoto offer={selected}/></div>
           <div className="dialog-summary"><p>{selected.venue} · {selected.address}</p></div></div>
         <div className="dialog-content">
-        <div className="modal-note"><b>{money(selected.price)}</b><span>{selected.pickup} · Оплата при получении</span></div>
+        <div className="modal-note"><b>{money(selected.price)}</b><span>{selected.pickup} · Оплата на сайте</span></div>
         <p>{selected.description}</p><dl className="box-facts"><dt>Состав</dt><dd>{selected.ingredients || 'Не указан'}</dd><dt>Аллергены</dt><dd>{selected.allergens || 'Не указаны'}</dd><dt>Хранение</dt><dd>{selected.storage || 'Не указано'}</dd><dt>Годен до</dt><dd>{selected.expiresAt ? date.format(new Date(selected.expiresAt)) : 'Не указано'}</dd></dl>
           {selected.place?.owner?.phone && <p>Телефон заведения: <a href={'tel:' + selected.place.owner.phone.replace(/[^\d+]/g, '')}>{selected.place.owner.phone}</a></p>}
           {account && account.role !== 'CUSTOMER' ? <p>Для бронирования используйте аккаунт покупателя или выйдите из кабинета.</p>
