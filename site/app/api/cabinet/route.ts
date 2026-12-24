@@ -24,7 +24,19 @@ const transitions: Record<BookingStatus, BookingStatus[]> = {
   READY: ['COLLECTED', 'CANCELLED'],
   COLLECTED: [],
   CANCELLED: [],
+  EXPIRED: [],
 };
+
+function expireBookings(scope: Prisma.BookingWhereInput) {
+  return db.booking.updateMany({
+    where: {
+      ...scope,
+      status: { in: ['PENDING', 'PAID', 'CONFIRMED', 'READY'] },
+      pickupDeadline: { lte: new Date() },
+    },
+    data: { status: 'EXPIRED' },
+  });
+}
 
 async function signedIn() {
   const user = await currentUser();
@@ -36,6 +48,10 @@ export async function GET() {
   try {
     const user = await signedIn();
     const headers = { 'Cache-Control': 'no-store' };
+    const scope = user.role === 'CUSTOMER' ? { userId: user.id }
+      : user.role === 'PARTNER' ? { offer: { place: { ownerId: user.id } } }
+      : {};
+    await expireBookings(scope);
     if (user.role === 'CUSTOMER') {
       const [bookings, favorites] = await Promise.all([
         db.booking.findMany({ where: { userId: user.id }, include: bookingDetails, orderBy: newest }),
@@ -136,9 +152,11 @@ export async function POST(req: Request) {
       const next = data.status as BookingStatus;
       const scope: Prisma.BookingWhereInput = user.role === 'PARTNER' ? { offer: { place: { ownerId: user.id } } }
         : { userId: user.id };
+      await expireBookings({ ...scope, id });
       await db.$transaction(async tx => {
         const booking = await tx.booking.findFirst({ where: { ...scope, id } });
         if (!booking) throw new InputError('Заказ не найден', 404);
+        if (booking.status === 'EXPIRED') throw new InputError('Время выдачи истекло', 409);
         const canCustomerCancel = booking.status === 'PENDING' || booking.status === 'PAID';
         if (!transitions[booking.status].includes(next) ||
           (user.role === 'CUSTOMER' && (next !== 'CANCELLED' || !canCustomerCancel))) {
@@ -151,7 +169,10 @@ export async function POST(req: Request) {
             throw new InputError('Код получения не совпадает', 403);
           }
         }
-        const updated = await tx.booking.updateMany({ where: { id, status: booking.status }, data: { status: next } });
+        const updated = await tx.booking.updateMany({
+          where: { id, status: booking.status, OR: [{ pickupDeadline: null }, { pickupDeadline: { gt: new Date() } }] },
+          data: { status: next },
+        });
         if (!updated.count) throw new InputError('Статус уже изменился. Обновите страницу.', 409);
         if (next === 'CANCELLED') await tx.offer.update({ where: { id: booking.offerId }, data: { quantity: { increment: booking.quantity } } });
       });

@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { MobileNav, SiteHeader } from '../site-nav';
 
-export default function ResetPasswordForm() {
+export default function ResetPasswordForm({ localOutbox }: { localOutbox: boolean }) {
   const [resetToken, setResetToken] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
@@ -47,7 +47,9 @@ export default function ResetPasswordForm() {
         {error && <p className="notice error" role="alert">{error}</p>}
         {done ? <p role="status">{resetToken
           ? 'Пароль изменён. Войдите с новым паролем.'
-          : 'Если с этой почтой связан аккаунт покупателя или партнёра, на неё придёт ссылка для восстановления. Проверьте также папку «Спам».'
+          : localOutbox
+            ? 'Если с этой почтой связан аккаунт покупателя или партнёра, ссылка сохранится в файле password-reset-mail.local.txt на компьютере с сайтом.'
+            : 'Если с этой почтой связан аккаунт покупателя или партнёра, на неё придёт ссылка для восстановления. Проверьте также папку «Спам».'
         }</p> : ready && <form onSubmit={submit}>
           {resetToken ? <>
             <label>Новый пароль<input name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={128}/></label>

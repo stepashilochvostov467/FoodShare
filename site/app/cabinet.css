@@ -78,6 +78,12 @@ html { scroll-padding-top: 20px; }
 .cart-page h1 { font-size: clamp(32px, 5vw, 48px); letter-spacing: -0.04em; }
 .cart-item { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 14px 0; border-bottom: 1px solid #dfe9e1; }
 .cart-item:last-child { border-bottom: 0; }
+.cart-venue-group { padding: 14px 0; }
+.cart-venue-group + .cart-venue-group { border-top: 1px solid #dfe9e1; }
+.cart-venue-group h2 { margin: 0 0 6px; font-size: 19px; }
+.cart-venue-address { margin: 0 0 6px; }
+.cart-item.cart-item-shortage { margin-block: 8px; padding: 12px; border: 1px solid #f1c0b9; border-radius: 10px; background: #fff3f1; }
+.cart-item-main .cart-stock-note { color: #8b241a; font-weight: 650; }
 .cart-item-main { min-width: 0; }
 .cart-item-main p { margin: 5px 0; color: #718078; }
 .cart-item-controls { display: flex; align-items: center; gap: 8px; }

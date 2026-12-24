@@ -10,20 +10,22 @@ type Role = 'CUSTOMER' | 'PARTNER' | 'ADMIN';
 type User = { id: number; role: Role; name: string; email: string; phone: string | null; enabled: boolean };
 type Venue = { id: number; name: string; address: string; description: string; lat: number | null; lon: number | null; approved: boolean; moderationReason?: string | null; owner?: User };
 type Offer = { id: number; title: string; venue: string; category: string; status: string; quantity: number; price: number; oldPrice: number; description: string; ingredients: string; allergens: string; storage: string; pickupStart?: string; pickupEnd?: string; expiresAt?: string; photo?: string; moderationReason?: string | null };
-type Booking = { id: number; status: string; customer?: string; phone?: string; quantity: number; pickupCode?: string | null; price?: number; oldPrice?: number; offer: Pick<Offer, 'title' | 'venue' | 'price' | 'oldPrice'> & { pickup: string; address: string; place?: { owner?: { phone: string | null } } } };
+type Booking = { id: number; status: string; customer?: string; phone?: string; quantity: number; pickupCode?: string | null; price?: number; oldPrice?: number; pickupVenue?: string | null; pickupAddress?: string | null; pickupWindow?: string | null; offer: Pick<Offer, 'title' | 'venue' | 'price' | 'oldPrice'> & { pickup: string; address: string; place?: { owner?: { phone: string | null } } } };
 type Data = { user: User; mapKeyConfigured?: boolean; venue?: Venue; venues?: Venue[]; users?: User[]; offers?: Offer[]; bookings: Booking[]; favorites?: Offer[] };
 
 const roles = { CUSTOMER: 'Покупатель', PARTNER: 'Партнёр', ADMIN: 'Администратор' };
 const links = { CUSTOMER: '/customer', PARTNER: '/partner', ADMIN: '/admin' };
 const statuses: Record<string, string> = {
   PENDING: 'Ожидает подтверждения', PAID: 'Оплачен', CONFIRMED: 'Подтверждён', READY: 'Готов к выдаче',
-  COLLECTED: 'Выдан', CANCELLED: 'Отменён', DRAFT: 'Ожидает одобрения заведения',
+  COLLECTED: 'Выдан', CANCELLED: 'Отменён', EXPIRED: 'Время выдачи истекло', DRAFT: 'Ожидает одобрения заведения',
   ACTIVE: 'Опубликован', PAUSED: 'На паузе', REJECTED: 'Снят администратором', PENDING_REVIEW: 'На проверке у администратора',
 };
 const transitions: Record<string, string[]> = {
   PENDING: ['CONFIRMED', 'CANCELLED'], PAID: ['CONFIRMED', 'CANCELLED'],
   CONFIRMED: ['READY', 'CANCELLED'], READY: ['COLLECTED', 'CANCELLED'],
 };
+const finishedOrders = new Set(['COLLECTED', 'CANCELLED', 'EXPIRED']);
+const needsConfirmation = (order: Booking) => order.status === 'PENDING' || order.status === 'PAID';
 const money = (value: number) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 }).format(value / 100);
 const localDate = (date?: string) => date ? new Date(new Date(date).getTime() + 3 * 3600000).toISOString().slice(0, 16) : '';
 function repeatedOffer(offer: Offer): Offer {
@@ -118,10 +120,11 @@ export default function Portal({ role, customerPage = 'profile', yandexKey }: { 
     return () => window.removeEventListener('hashchange', syncTab);
   }, [role]);
 
-  const hasActiveCustomerOrders = isCustomerOrders && data?.bookings.some(order => order.status !== 'COLLECTED' && order.status !== 'CANCELLED');
+  const shouldRefreshOrders = (role === 'PARTNER' && !!data)
+    || (isCustomerOrders && data?.bookings.some(order => !finishedOrders.has(order.status)));
 
   useEffect(() => {
-    if (!hasActiveCustomerOrders || pending) return;
+    if (!shouldRefreshOrders || pending) return;
     let active = true;
     let refreshing = false;
     async function refreshOrders() {
@@ -143,7 +146,7 @@ export default function Portal({ role, customerPage = 'profile', yandexKey }: { 
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', refreshOrders);
     };
-  }, [hasActiveCustomerOrders, pending]);
+  }, [shouldRefreshOrders, pending]);
 
   async function run(work: () => Promise<void>, success = '') {
     setPending(true);
@@ -211,7 +214,11 @@ export default function Portal({ role, customerPage = 'profile', yandexKey }: { 
   }
 
   const completed = data?.bookings.filter(order => order.status === 'COLLECTED') ?? [];
-  const visibleOrders = (data?.bookings ?? []).filter(order => role !== "CUSTOMER" || (orderTab === "history") === ["COLLECTED", "CANCELLED"].includes(order.status));
+  const visibleOrders = (data?.bookings ?? [])
+    .filter(order => role === 'ADMIN' || (orderTab === 'history') === finishedOrders.has(order.status));
+  if (role === 'PARTNER' && orderTab === 'active') {
+    visibleOrders.sort((a, b) => Number(needsConfirmation(b)) - Number(needsConfirmation(a)) || b.id - a.id);
+  }
   const selectedOffer = edit === 'new' ? copySource : edit;
   const editingOffer = edit !== null && edit !== 'new';
   const pendingVenues = data?.venues?.filter(venue => !venue.approved && !venue.moderationReason) ?? [];
@@ -243,7 +250,7 @@ export default function Portal({ role, customerPage = 'profile', yandexKey }: { 
 
       {data && role === 'PARTNER' && <div className="portal-tabs tabs" aria-label="Разделы кабинета партнёра">
         <button type="button" className={partnerTab === 'workspace' ? 'active' : ''} aria-current={partnerTab === 'workspace' ? 'page' : undefined} onClick={() => { setPartnerTab('workspace'); history.replaceState(null, '', '/partner'); }}>Предложения и заведение</button>
-        <button type="button" className={partnerTab === 'orders' ? 'active' : ''} aria-current={partnerTab === 'orders' ? 'page' : undefined} onClick={() => { setPartnerTab('orders'); history.replaceState(null, '', '/partner#orders'); }}>Заказы покупателей <span className="tab-count">{data.bookings.filter(order => !['COLLECTED', 'CANCELLED'].includes(order.status)).length}</span></button>
+        <button type="button" className={partnerTab === 'orders' ? 'active' : ''} aria-current={partnerTab === 'orders' ? 'page' : undefined} onClick={() => { setOrderTab('active'); setPartnerTab('orders'); history.replaceState(null, '', '/partner#orders'); }}>Заказы покупателей <span className="tab-count" title="Ждут подтверждения">{data.bookings.filter(needsConfirmation).length}</span></button>
       </div>}
 
 
@@ -379,11 +386,11 @@ export default function Portal({ role, customerPage = 'profile', yandexKey }: { 
 
       {data && ((role === 'CUSTOMER' && !isCustomerOrders) || (role === 'PARTNER' && partnerTab === 'workspace')) && <Group title="Изменить пароль"><ChangePasswordForm/></Group>}
       {data && (isCustomerOrders || role === 'ADMIN' || (role === 'PARTNER' && partnerTab === 'orders')) && <div id="orders"><Group title={role === 'PARTNER' ? 'Заказы покупателей' : 'Заказы'}><button className="secondary" disabled={pending} onClick={() => run(load)}>Обновить</button>
-        {role === "CUSTOMER" && <div className="order-tabs tabs" aria-label="Список заказов"><button className={orderTab === "active" ? "active" : ""} onClick={() => setOrderTab("active")}>Активные</button><button className={orderTab === "history" ? "active" : ""} onClick={() => setOrderTab("history")}>История</button></div>}
+        {role !== 'ADMIN' && <div className="order-tabs tabs" aria-label="Список заказов"><button className={orderTab === "active" ? "active" : ""} onClick={() => setOrderTab("active")}>Активные</button><button className={orderTab === "history" ? "active" : ""} onClick={() => setOrderTab("history")}>История</button></div>}
         {!visibleOrders.length && <p>В этом списке пока нет заказов.</p>}
         {visibleOrders.map(order => <div className="record" key={order.id}>
           <div><strong>№{order.id} · {order.offer.title}</strong><p>{statuses[order.status]} · {order.quantity} шт. · {money((order.price ?? order.offer.price) * order.quantity)}</p>
-          <p>{order.offer.pickup} · {order.offer.address}</p>
+          <p>{order.pickupVenue ?? order.offer.venue} · {order.pickupWindow ?? order.offer.pickup} · {order.pickupAddress ?? order.offer.address}</p>
           {role === 'CUSTOMER' && (order.status === 'PENDING' || order.status === 'PAID') && <p>Код появится, когда заведение подтвердит заказ.</p>}
           {role === 'CUSTOMER' && order.offer.place?.owner?.phone && <p>Телефон заведения: <a href={'tel:' + order.offer.place.owner.phone.replace(/[^\d+]/g, '')}>{order.offer.place.owner.phone}</a></p>}
           {role === 'PARTNER' && <p>Покупатель: {order.customer} · {order.phone && <a href={'tel:' + order.phone.replace(/[^\d+]/g, '')}>Позвонить: {order.phone}</a>}</p>}

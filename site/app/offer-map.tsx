@@ -34,7 +34,7 @@ export default function OfferMap({ venues, offers, apiKey, onOpenOffer }: {
               <div><strong>{offer.title}</strong><p>{formatPrice.format(offer.price / 100)} · Осталось: {offer.quantity}</p></div>
               <button type="button" className="secondary" onClick={() => onOpenOffer(offer.id)}>Подробнее</button>
             </div>)}
-          </> : <p>Выберите метку на карте или заведение из списка.</p>}
+          </> : <p>Выберите заведение, чтобы увидеть его адрес и боксы.</p>}
         </div>
         <ul className="venue-map-list" aria-label="Заведения">
           {venues.map(venue => <li key={venue.id}>

@@ -25,6 +25,7 @@ enum BookingStatus {
   READY
   COLLECTED
   CANCELLED
+  EXPIRED
 }
 model User {
   id Int @id @default(autoincrement())
@@ -115,7 +116,12 @@ model Booking {
   price Int?
   oldPrice Int?
   lookupHash String? @unique
+  pickupVenue String?
+  pickupAddress String?
+  pickupWindow String?
+  pickupDeadline DateTime?
   createdAt DateTime @default(now())
+  @@index([status, pickupDeadline])
 }
 model Favorite {
   userId Int

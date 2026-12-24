@@ -1,4 +1,6 @@
 import nodemailer from 'nodemailer';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { cookies } from 'next/headers';
 import { after, NextResponse } from 'next/server';
 import { sessionCookie } from '../../../lib/auth';
@@ -9,8 +11,9 @@ import { body, fail, field, InputError } from '../../../lib/request';
 
 async function requestReset(email: string) {
   const { FOODSHARE_URL, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM } = process.env;
+  const localOutbox = process.env.FOODSHARE_RESET_MODE === 'local';
   const port = Number(process.env.SMTP_PORT || '587');
-  if (!FOODSHARE_URL || !SMTP_HOST || !SMTP_FROM || !!SMTP_USER !== !!SMTP_PASSWORD) {
+  if (!FOODSHARE_URL || (!localOutbox && (!SMTP_HOST || !SMTP_FROM || !!SMTP_USER !== !!SMTP_PASSWORD))) {
     throw new InputError('Отправка писем пока не настроена', 503);
   }
   const link = new URL('/reset-password', FOODSHARE_URL);
@@ -37,6 +40,12 @@ async function requestReset(email: string) {
   }
 
   link.hash = value;
+  const text = 'Откройте ссылку, чтобы задать новый пароль FoodShare. Ссылка действует 15 минут и сработает один раз.\n\n' +
+    link.toString() + '\n\nЕсли вы не запрашивали восстановление, просто проигнорируйте это письмо.';
+  if (localOutbox) {
+    await writeFile(join(process.cwd(), 'password-reset-mail.local.txt'), `Кому: ${email}\n\n${text}\n`, { encoding: 'utf8', mode: 0o600 });
+    return;
+  }
   const transport = nodemailer.createTransport({
     host: SMTP_HOST, port, secure: port === 465, requireTLS: port !== 465,
     ...(SMTP_USER && SMTP_PASSWORD ? { auth: { user: SMTP_USER, pass: SMTP_PASSWORD } } : {}),
@@ -46,8 +55,7 @@ async function requestReset(email: string) {
     try {
       await transport.sendMail({
         from: SMTP_FROM, to: email, subject: 'Восстановление пароля FoodShare',
-        text: 'Откройте ссылку, чтобы задать новый пароль FoodShare. Ссылка действует 15 минут и сработает один раз.\n\n' +
-          link.toString() + '\n\nЕсли вы не запрашивали восстановление, просто проигнорируйте это письмо.',
+        text,
       });
     } catch {
       console.error('FoodShare: ошибка отправки письма для восстановления пароля');
