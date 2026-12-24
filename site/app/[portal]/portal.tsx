@@ -6,10 +6,10 @@ import { MobileNav, SiteHeader } from '../site-nav';
 import VenueAddressField from './venue-address-field';
 
 type Role = 'CUSTOMER' | 'PARTNER' | 'ADMIN';
-type User = { id: number; role: Role; name: string; email: string; enabled: boolean };
-type Venue = { id: number; name: string; address: string; description: string; lat: number | null; lon: number | null; approved: boolean; owner?: User };
-type Offer = { id: number; title: string; venue: string; category: string; status: string; quantity: number; price: number; oldPrice: number; description: string; ingredients: string; allergens: string; storage: string; pickupStart?: string; pickupEnd?: string; expiresAt?: string; photo?: string };
-type Booking = { id: number; status: string; customer?: string; phone?: string; price?: number; oldPrice?: number; offer: Pick<Offer, 'title' | 'venue' | 'price' | 'oldPrice'> & { pickup: string; address: string } };
+type User = { id: number; role: Role; name: string; email: string; phone: string | null; enabled: boolean };
+type Venue = { id: number; name: string; address: string; description: string; lat: number | null; lon: number | null; approved: boolean; moderationReason?: string | null; owner?: User };
+type Offer = { id: number; title: string; venue: string; category: string; status: string; quantity: number; price: number; oldPrice: number; description: string; ingredients: string; allergens: string; storage: string; pickupStart?: string; pickupEnd?: string; expiresAt?: string; photo?: string; moderationReason?: string | null };
+type Booking = { id: number; status: string; customer?: string; phone?: string; quantity: number; pickupCode?: string | null; price?: number; oldPrice?: number; offer: Pick<Offer, 'title' | 'venue' | 'price' | 'oldPrice'> & { pickup: string; address: string; place?: { owner?: { phone: string | null } } } };
 type Data = { user: User; mapKeyConfigured?: boolean; venue?: Venue; venues?: Venue[]; users?: User[]; offers?: Offer[]; bookings: Booking[]; favorites?: Offer[] };
 
 const roles = { CUSTOMER: 'Покупатель', PARTNER: 'Партнёр', ADMIN: 'Администратор' };
@@ -17,13 +17,27 @@ const links = { CUSTOMER: '/customer', PARTNER: '/partner', ADMIN: '/admin' };
 const statuses: Record<string, string> = {
   PENDING: 'Ожидает подтверждения', CONFIRMED: 'Подтверждён', READY: 'Готов к выдаче',
   COLLECTED: 'Выдан', CANCELLED: 'Отменён', DRAFT: 'Ожидает одобрения заведения',
-  ACTIVE: 'Опубликован', PAUSED: 'На паузе', REJECTED: 'Снят администратором',
+  ACTIVE: 'Опубликован', PAUSED: 'На паузе', REJECTED: 'Снят администратором', PENDING_REVIEW: 'На проверке у администратора',
 };
 const transitions: Record<string, string[]> = {
   PENDING: ['CONFIRMED', 'CANCELLED'], CONFIRMED: ['READY', 'CANCELLED'], READY: ['COLLECTED', 'CANCELLED'],
 };
 const money = (value: number) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 }).format(value / 100);
 const localDate = (date?: string) => date ? new Date(new Date(date).getTime() + 3 * 3600000).toISOString().slice(0, 16) : '';
+function repeatedOffer(offer: Offer): Offer {
+  const now = Date.now();
+  const day = 86400000;
+  const endTime = offer.pickupEnd ? Date.parse(offer.pickupEnd) : now + day + 3 * 3600000;
+  const expiresTime = offer.expiresAt ? Date.parse(offer.expiresAt) : endTime + 3600000;
+  const shift = Math.max(0, Math.ceil((now + 3600000 - Math.min(endTime, expiresTime)) / day) * day);
+  const end = new Date(endTime + shift);
+  return {
+    ...offer,
+    pickupStart: offer.pickupStart ? new Date(Date.parse(offer.pickupStart) + shift).toISOString() : new Date(end.getTime() - 3 * 3600000).toISOString(),
+    pickupEnd: end.toISOString(),
+    expiresAt: new Date(expiresTime + shift).toISOString(),
+  };
+}
 
 async function api(url: string, value?: object) {
   const response = await fetch(url, value ? {
@@ -43,6 +57,24 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   return <section className="portal-panel"><h2>{title}</h2>{children}</section>;
 }
 
+const moderationDemoPhotos = new Map([
+  ['Вечерний бокс с выпечкой', 0], ['Домашний обед с индейкой', 1], ['Овощной набор для рагу', 2],
+  ['Гречка с грибами и овощами', 3], ['Хлеб и фокачча', 4], ['Сырники с яблочным пюре', 5],
+  ['Фруктовый набор для перекуса', 6], ['Два сэндвича с курицей', 7],
+]);
+
+function OfferPhoto({ offer }: { offer: Offer }) {
+  const [failed, setFailed] = useState(false);
+  const demoIndex = moderationDemoPhotos.get(offer.title);
+  if (!offer.photo && demoIndex !== undefined) {
+    const position = (demoIndex % 2) * 100 + '% ' + Math.floor(demoIndex / 2) * 100 / 3 + '%';
+    return <div className="moderation-demo-image" role="img" aria-label={'Иллюстрация: ' + offer.title}><div className="demo-image-frame" style={{ backgroundPosition: position }}/></div>;
+  }
+  if (!offer.photo) return <p>Фото не добавлено.</p>;
+  if (failed) return <p className="photo-error">Не удалось загрузить фото предложения.</p>;
+  return <img className="moderation-photo" src={offer.photo} alt={offer.title} onError={() => setFailed(true)}/>;
+}
+
 export default function Portal({ role }: { role: Role }) {
   const [user, setUser] = useState<User | null>(null);
   const [data, setData] = useState<Data | null>(null);
@@ -51,7 +83,10 @@ export default function Portal({ role }: { role: Role }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [edit, setEdit] = useState<Offer | 'new' | null>(null);
+  const [copySource, setCopySource] = useState<Offer | null>(null);
   const [orderTab, setOrderTab] = useState<"active" | "history">("active");
+  const [moderation, setModeration] = useState<{ kind: 'offer' | 'venue'; id: number } | null>(null);
+  const [pickupCodes, setPickupCodes] = useState<Record<number, string>>({});
 
   async function load() {
     const next = await api('/api/session') as User | null;
@@ -82,6 +117,19 @@ export default function Portal({ role }: { role: Role }) {
     await load();
   }, success);
 
+  function submitModeration(event: FormEvent<HTMLFormElement>) {
+    if (!moderation) return;
+    const values = formValues(event);
+    const target = moderation;
+    setModeration(null);
+    void change({
+      action: target.kind === 'offer' ? 'offerApproval' : 'venueApproval',
+      id: target.id,
+      enabled: false,
+      reason: values.reason,
+    }, target.kind === 'offer' ? 'Предложение снято с публикации, партнёру отправлена причина' : 'Одобрение снято, партнёру отправлена причина');
+  }
+
   function saveOffer(event: FormEvent<HTMLFormElement>) {
     const values = formValues(event);
     void run(async () => {
@@ -99,15 +147,26 @@ export default function Portal({ role }: { role: Role }) {
           reader.readAsDataURL(file);
         });
       }
-      await api('/api/cabinet', { ...values, action: 'offer', id: edit && edit !== 'new' ? edit.id : null, photo });
+      const editingOffer = edit !== null && edit !== 'new';
+      const resubmit = editingOffer && selectedOffer?.status === 'REJECTED';
+      await api('/api/cabinet', {
+        ...values,
+        action: 'offer',
+        id: edit && edit !== 'new' ? edit.id : null,
+        copyFromId: !editingOffer ? copySource?.id : null,
+        resubmit,
+        photo,
+      });
       setEdit(null);
+      setCopySource(null);
       await load();
-    }, selectedOffer ? 'Изменения бокса сохранены' : 'Бокс опубликован в каталоге');
+    }, editingOffer && selectedOffer?.status === 'REJECTED' ? 'Изменения отправлены администратору на проверку' : copySource ? 'Похожий бокс создан' : selectedOffer ? 'Изменения бокса сохранены' : 'Бокс опубликован в каталоге');
   }
 
   const completed = data?.bookings.filter(order => order.status === 'COLLECTED') ?? [];
   const visibleOrders = (data?.bookings ?? []).filter(order => role !== "CUSTOMER" || (orderTab === "history") === ["COLLECTED", "CANCELLED"].includes(order.status));
-  const selectedOffer = edit === 'new' ? null : edit;
+  const selectedOffer = edit === 'new' ? copySource : edit;
+  const editingOffer = edit !== null && edit !== 'new';
   const showLogin = ready && !user;
 
   return <><SiteHeader active={role === 'PARTNER' ? 'partner' : undefined} signedIn={!!user} accountLink={user ? links[user.role] : "/login"}/>
@@ -127,13 +186,16 @@ export default function Portal({ role }: { role: Role }) {
 
 
 
-      {data && role === 'CUSTOMER' && <><div className="portal-columns portal-stats"><Group title="Спасённые боксы"><strong className="metric">{completed.length}</strong></Group><Group title="Экономия"><strong className="metric">{money(completed.reduce((sum, order) => sum + ((order.oldPrice ?? order.offer.oldPrice) - (order.price ?? order.offer.price)), 0))}</strong></Group></div>
+      {data && role === 'CUSTOMER' && <><div className="portal-columns portal-stats"><Group title="Спасённые боксы"><strong className="metric">{completed.reduce((sum, order) => sum + order.quantity, 0)}</strong></Group><Group title="Экономия"><strong className="metric">{money(completed.reduce((sum, order) => sum + ((order.oldPrice ?? order.offer.oldPrice) - (order.price ?? order.offer.price)) * order.quantity, 0))}</strong></Group></div>
+        <Group title="Телефон для бронирований"><p>Номер подставляется при заказе и передаётся заведению, чтобы с вами могли связаться.</p><form onSubmit={event => change({ ...formValues(event), action: 'accountPhone' }, 'Телефон сохранён')}><label>Телефон<input name="phone" type="tel" required minLength={7} maxLength={30} defaultValue={data.user.phone ?? ''}/></label><button className="primary" disabled={pending}>Сохранить телефон</button></form></Group>
         <Group title="Избранное">{!data.favorites?.length && <p>Сохраняйте боксы в каталоге.</p>}{data.favorites?.map(offer => <div className="record" key={offer.id}><a href={'/catalog#box-' + offer.id}>{offer.title}</a><button className="secondary" disabled={pending} onClick={() => change({ action: 'favorite', id: offer.id, enabled: false })}>Убрать</button></div>)}</Group>
       </>}
 
       {data && role === 'PARTNER' && <>
+        <Group title="Контактный номер"><p>Покупатели увидят этот номер в карточках ваших боксов и смогут позвонить в заведение.</p><form onSubmit={event => change({ ...formValues(event), action: 'accountPhone' }, 'Телефон сохранён')}><label>Телефон<input name="phone" type="tel" required minLength={7} maxLength={30} defaultValue={data.user.phone ?? ''}/></label><button className="primary" disabled={pending}>Сохранить телефон</button></form></Group>
         <Group title="Заведение">
           <p>{data.venue?.approved ? 'Одобрено. Новые боксы сразу появятся в каталоге.' : data.venue ? 'На модерации. После одобрения можно публиковать боксы.' : 'Заполните профиль заведения.'}</p>
+          {data.venue?.moderationReason && !data.venue.approved && <div className="notice error"><strong>Причина отказа:</strong> {data.venue.moderationReason}</div>}
           <form onSubmit={event => change({ ...formValues(event), action: 'venue' }, 'Профиль заведения сохранён')}>
             <label>Название<input name="name" required defaultValue={data.venue?.name}/></label>
             <VenueAddressField key={data.venue?.address + ':' + data.venue?.lat} venue={data.venue}/>
@@ -141,16 +203,16 @@ export default function Portal({ role }: { role: Role }) {
             <button className="primary" disabled={pending}>{data.venue?.approved ? 'Сохранить профиль' : 'Отправить на модерацию'}</button>
           </form>
         </Group>
-        <div className="portal-columns portal-stats"><Group title="Выдано боксов"><strong className="metric">{completed.length}</strong></Group><Group title="Сумма выданных заказов"><strong className="metric">{money(completed.reduce((sum, order) => sum + (order.price ?? order.offer.price), 0))}</strong></Group></div>
+        <div className="portal-columns portal-stats"><Group title="Выдано боксов"><strong className="metric">{completed.reduce((sum, order) => sum + order.quantity, 0)}</strong></Group><Group title="Сумма выданных заказов"><strong className="metric">{money(completed.reduce((sum, order) => sum + (order.price ?? order.offer.price) * order.quantity, 0))}</strong></Group></div>
         <Group title="Предложения">
-          {data.venue?.approved && <button className="primary" onClick={() => setEdit('new')}>Добавить бокс</button>}
-          {edit && data.venue?.approved && <form className="editor" key={selectedOffer?.id ?? 'new'} onSubmit={saveOffer}>
+          {data.venue?.approved && <button className="primary" onClick={() => { setCopySource(null); setEdit('new'); }}>Добавить бокс</button>}
+          {edit && data.venue?.approved && <form className="editor" key={edit === 'new' ? copySource ? `copy-${copySource.id}` : 'new' : edit.id} onSubmit={saveOffer}>
             <div className="form-grid">
               <label>Название<input name="title" required defaultValue={selectedOffer?.title}/></label>
               <label>Категория<select name="category" defaultValue={selectedOffer?.category}>{['Выпечка','Готовая еда','Продукты'].map(category => <option key={category}>{category}</option>)}</select></label>
               <label>Цена со скидкой, ₽<input type="number" name="price" required min="1" defaultValue={selectedOffer ? selectedOffer.price / 100 : ''}/></label>
               <label>Обычная цена, ₽<input type="number" name="oldPrice" required min="1" defaultValue={selectedOffer ? selectedOffer.oldPrice / 100 : ''}/></label>
-              {!selectedOffer && <label>Количество<input name="quantity" type="number" required min="1" max="1000" defaultValue="1"/></label>}
+              {!editingOffer && <label>Количество<input name="quantity" type="number" required min="1" max="1000" defaultValue="1"/></label>}
               <label>Выдача с (Киров)<input name="pickupStart" type="datetime-local" required defaultValue={localDate(selectedOffer?.pickupStart)}/></label>
               <label>Выдача до (Киров)<input name="pickupEnd" type="datetime-local" required defaultValue={localDate(selectedOffer?.pickupEnd)}/></label>
               <label>Годен до (Киров)<input name="expiresAt" type="datetime-local" required defaultValue={localDate(selectedOffer?.expiresAt)}/></label>
@@ -161,18 +223,19 @@ export default function Portal({ role }: { role: Role }) {
             <label>Состав<input name="ingredients" required defaultValue={selectedOffer?.ingredients}/></label>
             <label>Аллергены<input name="allergens" required defaultValue={selectedOffer?.allergens}/></label>
             <label>Условия хранения<input name="storage" required defaultValue={selectedOffer?.storage}/></label>
-            <div className="controls"><button className="primary" disabled={pending}>{selectedOffer ? 'Сохранить изменения' : 'Опубликовать'}</button><button type="button" className="secondary" onClick={() => setEdit(null)}>Закрыть</button></div>
+            <div className="controls"><button className="primary" disabled={pending}>{editingOffer && selectedOffer?.status === 'REJECTED' ? 'Сохранить и отправить на проверку' : editingOffer ? 'Сохранить изменения' : copySource ? 'Создать похожий бокс' : 'Опубликовать'}</button><button type="button" className="secondary" onClick={() => { setEdit(null); setCopySource(null); }}>Закрыть</button></div>
           </form>}
           {data.offers?.map(offer => <div className="record" key={offer.id}>
-            <div><strong>{offer.title}</strong><p>{statuses[offer.status]} · Остаток {offer.quantity}</p></div>
+            <div><strong>{offer.title}</strong><p>{statuses[offer.status]} · Остаток {offer.quantity}</p>{offer.moderationReason && <p className="moderation-reason"><strong>Причина снятия:</strong> {offer.moderationReason}</p>}</div>
             <div className="controls">
-              {data.venue?.approved && (offer.status === 'ACTIVE' || offer.status === 'PAUSED') && <button className="secondary" onClick={() => setEdit(offer)}>Редактировать</button>}
+              {data.venue?.approved && ['ACTIVE', 'PAUSED', 'REJECTED'].includes(offer.status) && <button className="secondary" onClick={() => { setCopySource(null); setEdit(offer); }}>{offer.status === 'REJECTED' ? 'Редактировать и отправить на проверку' : 'Редактировать'}</button>}
+              {data.venue?.approved && <button className="secondary" onClick={() => { setCopySource(repeatedOffer(offer)); setEdit('new'); }}>Повторить</button>}
               {data.venue?.approved && offer.status === 'PAUSED' && <button className="secondary" disabled={pending} onClick={() => change({ action: 'resume', id: offer.id }, 'Бокс снова в каталоге')}>Вернуть в каталог</button>}
               {offer.status === 'ACTIVE' && <button className="secondary" disabled={pending} onClick={() => change({ action: 'pause', id: offer.id })}>Пауза</button>}
-              <form className="inline-form" onSubmit={event => change({ ...formValues(event), action: 'stock', id: offer.id })}>
+              {['ACTIVE', 'PAUSED'].includes(offer.status) && <form className="inline-form" onSubmit={event => change({ ...formValues(event), action: 'stock', id: offer.id })}>
                 <label>Изменить остаток<input name="delta" type="number" required placeholder="+2 или −1" min="-1000" max="1000"/></label>
                 <button className="secondary" disabled={pending}>Применить</button>
-              </form>
+              </form>}
             </div>
           </div>)}
         </Group>
@@ -195,12 +258,27 @@ export default function Portal({ role }: { role: Role }) {
           </form>
           <p><a className="catalog-link" href="/catalog?map=1">Открыть карту в каталоге</a></p>
         </Group>
-        <div className="portal-columns portal-stats"><Group title="Аккаунты"><strong className="metric">{data.users?.length}</strong></Group><Group title="Заказы"><strong className="metric">{data.bookings.length}</strong></Group><Group title="Выдано боксов"><strong className="metric">{completed.length}</strong></Group></div>
-        <Group title="Заведения">{!data.venues?.length && <p>Заявок пока нет.</p>}{data.venues?.map(venue => <div className="record" key={venue.id}><div><strong>{venue.name}</strong><p>{venue.address} · {venue.owner?.email} · {venue.approved ? 'Одобрено' : 'Не одобрено'}</p><p>{venue.description}</p></div><button className="secondary" disabled={pending} onClick={() => change({ action: 'venueApproval', id: venue.id, enabled: !venue.approved })}>{venue.approved ? 'Снять одобрение' : 'Одобрить'}</button></div>)}</Group>
+        <div className="portal-columns portal-stats"><Group title="Аккаунты"><strong className="metric">{data.users?.length}</strong></Group><Group title="Заказы"><strong className="metric">{data.bookings.length}</strong></Group><Group title="Выдано боксов"><strong className="metric">{completed.reduce((sum, order) => sum + order.quantity, 0)}</strong></Group></div>
+        <Group title="Заведения">{!data.venues?.length && <p>Заявок пока нет.</p>}{data.venues?.map(venue => <div className="record moderation-record" key={venue.id}>
+          <div><strong>{venue.name}</strong><p>{venue.address} · {venue.owner?.email} · {venue.approved ? 'Одобрено' : 'Не одобрено'}</p><p>{venue.description}</p>{venue.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {venue.moderationReason}</p>}</div>
+          <div className="controls">{venue.approved ? <button className="secondary" disabled={pending} onClick={() => setModeration({ kind: 'venue', id: venue.id })}>Снять одобрение</button> : <><button className="secondary" disabled={pending} onClick={() => change({ action: 'venueApproval', id: venue.id, enabled: true }, 'Заведение одобрено')}>Одобрить</button><button className="secondary" disabled={pending} onClick={() => setModeration({ kind: 'venue', id: venue.id })}>Отказать с причиной</button></>}</div>
+          {moderation?.kind === 'venue' && moderation.id === venue.id && <form className="moderation-form" onSubmit={submitModeration}>
+            <label>Причина снятия одобрения<textarea name="reason" required minLength={5} maxLength={600} rows={3}/></label>
+            <div className="controls"><button className="primary" disabled={pending}>Снять одобрение и отправить</button><button type="button" className="secondary" onClick={() => setModeration(null)}>Отмена</button></div>
+          </form>}
+        </div>)}</Group>
         <Group title="Предложения">{data.offers?.map(offer => <div className="record" key={offer.id}>
-          <div><strong>{offer.title}</strong><p>{offer.venue} · {statuses[offer.status]} · {money(offer.price)}</p><p>{offer.description}</p>{offer.ingredients && <p>Состав: {offer.ingredients}. Аллергены: {offer.allergens}. Хранение: {offer.storage}.</p>}{offer.photo && <img className="moderation-photo" src={offer.photo} alt={offer.title}/>}</div>
-          <div className="controls">{offer.status === 'REJECTED' && <button className="secondary" disabled={pending} onClick={() => change({ action: 'offerApproval', id: offer.id, enabled: true }, 'Предложение восстановлено')}>Восстановить</button>}
-            {offer.status !== 'REJECTED' && <button className="secondary" disabled={pending} onClick={() => change({ action: 'offerApproval', id: offer.id, enabled: false }, 'Предложение снято с публикации')}>Снять с публикации</button>}</div>
+          <div><strong>{offer.title}</strong><p>{offer.venue} · {statuses[offer.status]} · {money(offer.price)}</p><p>{offer.description}</p>{offer.ingredients && <p>Состав: {offer.ingredients}. Аллергены: {offer.allergens}. Хранение: {offer.storage}.</p>}<OfferPhoto offer={offer}/>{offer.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {offer.moderationReason}</p>}</div>
+          <div className="controls">{['REJECTED', 'PENDING_REVIEW'].includes(offer.status) && <button className="secondary" disabled={pending} onClick={() => change({ action: 'offerApproval', id: offer.id, enabled: true }, 'Предложение восстановлено')}>{offer.status === 'PENDING_REVIEW' ? 'Одобрить и опубликовать' : 'Разблокировать и опубликовать'}</button>}
+            {offer.status !== 'REJECTED' && <button className="secondary" disabled={pending} onClick={() => setModeration({ kind: 'offer', id: offer.id })}>{offer.status === 'DRAFT' ? 'Отклонить с причиной' : 'Снять с публикации'}</button>}
+            <button className="secondary" disabled={pending} onClick={() => {
+              if (window.confirm(`Удалить предложение «${offer.title}»?`)) void change({ action: 'offerDelete', id: offer.id }, 'Предложение удалено');
+            }}>Удалить</button>
+          </div>
+          {moderation?.kind === 'offer' && moderation.id === offer.id && <form className="moderation-form" onSubmit={submitModeration}>
+            <label>Причина снятия с публикации<textarea name="reason" required minLength={5} maxLength={600} rows={3}/></label>
+            <div className="controls"><button className="primary" disabled={pending}>Снять и отправить причину</button><button type="button" className="secondary" onClick={() => setModeration(null)}>Отмена</button></div>
+          </form>}
         </div>)}</Group>
         <Group title="Пользователи">{data.users?.map(account => <div className="record" key={account.id}><div><strong>{account.name}</strong><p>{account.email} · {roles[account.role]} · {account.enabled ? 'Активен' : 'Заблокирован'}</p></div>{account.id !== data.user.id && <button className="secondary" disabled={pending} onClick={() => change({ action: 'userEnabled', id: account.id, enabled: !account.enabled })}>{account.enabled ? 'Заблокировать' : 'Разблокировать'}</button>}</div>)}</Group>
       </>}
@@ -209,9 +287,21 @@ export default function Portal({ role }: { role: Role }) {
         {role === "CUSTOMER" && <div className="order-tabs tabs" aria-label="Список заказов"><button className={orderTab === "active" ? "active" : ""} onClick={() => setOrderTab("active")}>Активные</button><button className={orderTab === "history" ? "active" : ""} onClick={() => setOrderTab("history")}>История</button></div>}
         {!visibleOrders.length && <p>В этом списке пока нет заказов.</p>}
         {visibleOrders.map(order => <div className="record" key={order.id}>
-          <div><strong>№{order.id} · {order.offer.title}</strong><p>{statuses[order.status]} · {money(order.price ?? order.offer.price)} · оплата при получении</p>
-          <p>{order.offer.pickup} · {order.offer.address}</p>{role !== 'CUSTOMER' && <p>{order.customer} · {order.phone}</p>}</div>
-          {role !== 'ADMIN' && <div className="controls">{(role === 'CUSTOMER' ? order.status === 'PENDING' ? ['CANCELLED'] : [] : transitions[order.status] ?? []).map(status => <button key={status} className="secondary" disabled={pending} onClick={() => change({ action: 'bookingStatus', id: order.id, status })}>{({ CONFIRMED: 'Подтвердить', READY: 'Готов к выдаче', COLLECTED: 'Выдан', CANCELLED: 'Отменить' } as Record<string, string>)[status]}</button>)}</div>}
+          <div><strong>№{order.id} · {order.offer.title}</strong><p>{statuses[order.status]} · {order.quantity} шт. · {money((order.price ?? order.offer.price) * order.quantity)} · оплата при получении</p>
+          <p>{order.offer.pickup} · {order.offer.address}</p>
+          {role === 'CUSTOMER' && order.offer.place?.owner?.phone && <p>Телефон заведения: <a href={'tel:' + order.offer.place.owner.phone.replace(/[^\d+]/g, '')}>{order.offer.place.owner.phone}</a></p>}
+          {role === 'PARTNER' && <p>Покупатель: {order.customer} · {order.phone && <a href={'tel:' + order.phone.replace(/[^\d+]/g, '')}>Позвонить: {order.phone}</a>}</p>}
+          {role === 'ADMIN' && <p>{order.customer} · {order.phone}</p>}
+          {role === 'CUSTOMER' && order.pickupCode && !['COLLECTED', 'CANCELLED'].includes(order.status) && <p className="pickup-code-line">Код получения: <code>{order.pickupCode}</code></p>}</div>
+          {role !== 'ADMIN' && <div className="controls">{(role === 'CUSTOMER' ? order.status === 'PENDING' ? ['CANCELLED'] : [] : (transitions[order.status] ?? []).filter(status => status !== 'COLLECTED')).map(status => <button key={status} className="secondary" disabled={pending} onClick={() => change({ action: 'bookingStatus', id: order.id, status })}>{({ CONFIRMED: 'Подтвердить', READY: 'Готов к выдаче', CANCELLED: 'Отменить' } as Record<string, string>)[status]}</button>)}
+            {role === 'PARTNER' && order.status === 'READY' && <form className="inline-form pickup-verify" onSubmit={event => {
+              const values = formValues(event);
+              void change({ action: 'bookingStatus', id: order.id, status: 'COLLECTED', pickupCode: values.pickupCode }, 'Код подтверждён, бокс выдан');
+              setPickupCodes(previous => ({ ...previous, [order.id]: '' }));
+            }}>
+              <label>Код от покупателя<input name="pickupCode" inputMode="numeric" pattern="[0-9]{6}" minLength={6} maxLength={6} required value={pickupCodes[order.id] ?? ''} onChange={event => setPickupCodes(previous => ({ ...previous, [order.id]: event.target.value.replace(/\D/g, '').slice(0, 6) }))}/></label>
+              <button className="secondary" disabled={pending}>Проверить и выдать</button>
+            </form>}</div>}
         </div>)}</Group></div>}
     </main><MobileNav active="profile" accountLink={user ? links[user.role] : "/login"}/></>;
 }

@@ -3,7 +3,7 @@ import { db } from './db';
 import { digest, token } from './credentials.mjs';
 
 export const sessionCookie = 'foodshare_session';
-export const userFields = { id: true, email: true, name: true, role: true, enabled: true } as const;
+export const userFields = { id: true, email: true, name: true, phone: true, role: true, enabled: true } as const;
 
 export async function currentUser() {
   const cookie = (await cookies()).get(sessionCookie)?.value;

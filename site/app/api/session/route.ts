@@ -5,6 +5,13 @@ import { currentUser, openSession, closeSession, userFields } from '../../../lib
 import { hashPassword, verifyPassword } from '../../../lib/credentials.mjs';
 import { body, fail, field, InputError } from '../../../lib/request';
 
+function validPhone(value: unknown, required: boolean) {
+  if ((value == null || value === '') && !required) return null;
+  const phone = field(value, 'телефон', 30, 7);
+  if (!/^[+\d\s().-]+$/.test(phone) || phone.replace(/\D/g, '').length < 7) throw new InputError('Проверьте номер телефона');
+  return phone;
+}
+
 const dummyHash = hashPassword('FoodShare dummy value');
 
 export async function GET() {
@@ -29,7 +36,12 @@ export async function POST(req: Request) {
       if (!Object.values(Role).includes(role)) throw new InputError('Неверная роль');
       if (role === 'ADMIN') throw new InputError('Регистрация администратора закрыта', 403);
       const name = field(data.name, 'имя');
-      const user = await db.user.create({ data: { email, name, role, password: hashPassword(password) }, select: userFields });
+      if (data.consent !== true) throw new InputError('Подтвердите согласие на обработку персональных данных');
+      const phone = validPhone(data.phone, true);
+      const user = await db.user.create({
+        data: { email, name, role, phone, consentedAt: new Date(), password: hashPassword(password) },
+        select: userFields,
+      });
       await openSession(user.id);
       return NextResponse.json(user, { status: 201 });
     }
@@ -38,7 +50,7 @@ export async function POST(req: Request) {
     const correct = verifyPassword(password, user?.password ?? dummyHash);
     if (!correct || !user?.enabled) throw new InputError('Проверьте почту и пароль', 401);
     await openSession(user.id);
-    return NextResponse.json({ id: user.id, name: user.name, role: user.role, email: user.email });
+    return NextResponse.json({ id: user.id, name: user.name, role: user.role, email: user.email, phone: user.phone });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return fail(new InputError('Этот адрес уже занят', 409));
     return fail(error);

@@ -5,3 +5,6 @@ node_modules
 !.env.example
 *.local.txt
 yandex-map-key.local.txt.*.tmp
+.local-postgres-data/
+.pg-bootstrap-password
+*.tsbuildinfo

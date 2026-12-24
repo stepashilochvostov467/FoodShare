@@ -15,6 +15,8 @@ enum OfferStatus {
   ACTIVE
   PAUSED
   REJECTED
+  PENDING_REVIEW
+  DELETED
 }
 enum BookingStatus {
   PENDING
@@ -27,9 +29,11 @@ model User {
   id Int @id @default(autoincrement())
   email String @unique
   name String
+  phone String?
   password String
   role Role
   enabled Boolean @default(true)
+  consentedAt DateTime?
   sessions Session[]
   venue Venue?
   bookings Booking[]
@@ -57,6 +61,7 @@ model Venue {
   lat Float?
   lon Float?
   approved Boolean @default(false)
+  moderationReason String?
   offers Offer[]
 }
 model Offer {
@@ -75,6 +80,7 @@ model Offer {
   pickupEnd DateTime?
   photo String?
   status OfferStatus @default(ACTIVE)
+  moderationReason String?
   address String
   pickup String
   price Int
@@ -92,6 +98,9 @@ model Booking {
   user User? @relation(fields: [userId], references: [id])
   customer String
   phone String
+  quantity Int @default(1)
+  pickupCode String?
+  consentedAt DateTime?
   status BookingStatus @default(PENDING)
   price Int?
   oldPrice Int?

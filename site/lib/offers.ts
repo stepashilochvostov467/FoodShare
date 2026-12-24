@@ -12,7 +12,9 @@ export function availableOffers(): Prisma.OfferWhereInput {
   };
 }
 
-export const offerDetails = { place: { select: { name: true, address: true, lat: true, lon: true } } } as const;
+export const offerDetails = {
+  place: { select: { name: true, address: true, lat: true, lon: true, owner: { select: { phone: true } } } },
+} as const;
 
 export function offerData<T extends { id: number; photo: string | null }>(offer: T) {
   return { ...offer, photo: offer.photo ? '/api/photo/' + offer.id : null };

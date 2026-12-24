@@ -1,13 +1,20 @@
 import { BookingStatus, Prisma } from '@prisma/client';
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { db } from '../../../lib/db';
 import { getSearchedAddress, searchKirovAddress } from '../../../lib/venue-address';
 import { getYandexMapsKey, saveYandexMapsKey } from '../../../lib/map-settings';
 import { currentUser, userFields } from '../../../lib/auth';
 import { availableOffers, offerData, offerDetails } from '../../../lib/offers';
+import { digest } from '../../../lib/credentials.mjs';
 import { body, fail, field, integer, InputError } from '../../../lib/request';
 
-const bookingOffer = { select: { title: true, venue: true, pickup: true, address: true, price: true, oldPrice: true } };
+const bookingOffer = {
+  select: {
+    title: true, venue: true, pickup: true, address: true, price: true, oldPrice: true,
+    place: { select: { owner: { select: { phone: true } } } },
+  },
+};
 const bookingDetails = { offer: bookingOffer };
 const newest = { id: 'desc' } as const;
 const transitions: Record<BookingStatus, BookingStatus[]> = {
@@ -33,23 +40,26 @@ export async function GET() {
         db.booking.findMany({ where: { userId: user.id }, include: bookingDetails, orderBy: newest }),
         db.favorite.findMany({ where: { userId: user.id, offer: availableOffers() }, include: { offer: { include: offerDetails } } }),
       ]);
-      return NextResponse.json({ user, bookings, favorites: favorites.map(item => offerData(item.offer)) }, { headers });
+      const customerBookings = bookings.map(({ lookupHash: _lookupHash, consentedAt: _consentedAt, ...booking }) => booking);
+      return NextResponse.json({ user, bookings: customerBookings, favorites: favorites.map(item => offerData(item.offer)) }, { headers });
     }
     if (user.role === 'PARTNER') {
       const [venue, offers, bookings] = await Promise.all([
         db.venue.findUnique({ where: { ownerId: user.id } }),
-        db.offer.findMany({ where: { place: { ownerId: user.id } }, orderBy: newest }),
+        db.offer.findMany({ where: { place: { ownerId: user.id }, status: { not: 'DELETED' } }, orderBy: newest }),
         db.booking.findMany({ where: { offer: { place: { ownerId: user.id } } }, include: bookingDetails, orderBy: newest }),
       ]);
-      return NextResponse.json({ user, venue, offers: offers.map(offerData), bookings }, { headers });
+      const partnerBookings = bookings.map(({ pickupCode: _pickupCode, lookupHash: _lookupHash, consentedAt: _consentedAt, ...booking }) => booking);
+      return NextResponse.json({ user, venue, offers: offers.map(offerData), bookings: partnerBookings }, { headers });
     }
     const [users, venues, offers, bookings] = await Promise.all([
       db.user.findMany({ select: userFields, orderBy: newest }),
       db.venue.findMany({ include: { owner: { select: userFields } }, orderBy: newest }),
-      db.offer.findMany({ orderBy: newest }),
+      db.offer.findMany({ where: { status: { not: 'DELETED' } }, orderBy: newest }),
       db.booking.findMany({ include: bookingDetails, orderBy: newest }),
     ]);
-    return NextResponse.json({ user, users, venues, offers: offers.map(offerData), bookings, mapKeyConfigured: !!await getYandexMapsKey() }, { headers });
+    const adminBookings = bookings.map(({ pickupCode: _pickupCode, lookupHash: _lookupHash, consentedAt: _consentedAt, ...booking }) => booking);
+    return NextResponse.json({ user, users, venues, offers: offers.map(offerData), bookings: adminBookings, mapKeyConfigured: !!await getYandexMapsKey() }, { headers });
   } catch (error) {
     return fail(error);
   }
@@ -80,7 +90,11 @@ export async function POST(req: Request) {
   try {
     const data = await body(req);
     const user = await signedIn();
-    if (data.action === 'favorite' && user.role === 'CUSTOMER') {
+    if (data.action === 'accountPhone' && (user.role === 'CUSTOMER' || user.role === 'PARTNER')) {
+      const phone = field(data.phone, 'телефон', 30, 7);
+      if (!/^[+\d\s().-]+$/.test(phone) || phone.replace(/\D/g, '').length < 7) throw new InputError('Проверьте номер телефона');
+      await db.user.update({ where: { id: user.id }, data: { phone } });
+    } else if (data.action === 'favorite' && user.role === 'CUSTOMER') {
       const offerId = integer(data.id);
       if (data.enabled === true) {
         if (!await db.offer.findFirst({ where: { ...availableOffers(), id: offerId } })) throw new InputError('Бокс недоступен', 404);
@@ -102,9 +116,16 @@ export async function POST(req: Request) {
           (user.role === 'CUSTOMER' && (next !== 'CANCELLED' || booking.status !== 'PENDING'))) {
           throw new InputError('Такое изменение статуса недоступно', 409);
         }
+        if (next === 'COLLECTED' && user.role === 'PARTNER') {
+          const pickupCode = field(data.pickupCode, 'код получения', 6, 6);
+          const submittedHash = digest(pickupCode);
+          if (!booking.lookupHash || !timingSafeEqual(Buffer.from(submittedHash), Buffer.from(booking.lookupHash))) {
+            throw new InputError('Код получения не совпадает', 403);
+          }
+        }
         const updated = await tx.booking.updateMany({ where: { id, status: booking.status }, data: { status: next } });
         if (!updated.count) throw new InputError('Статус уже изменился. Обновите страницу.', 409);
-        if (next === 'CANCELLED') await tx.offer.update({ where: { id: booking.offerId }, data: { quantity: { increment: 1 } } });
+        if (next === 'CANCELLED') await tx.offer.update({ where: { id: booking.offerId }, data: { quantity: { increment: booking.quantity } } });
       });
     } else if (data.action === 'venueSearch' && user.role === 'PARTNER') {
       const query = field(data.query, 'улица и номер дома', 160, 4);
@@ -128,6 +149,7 @@ export async function POST(req: Request) {
             ...fields,
             approved: !!previous?.approved && previous.name === name && previous.address === address
               && previous.lat === point.lat && previous.lon === point.lon,
+            moderationReason: null,
           },
         });
         await tx.offer.updateMany({ where: { venueId: venue.id }, data: { venue: fields.name, address: fields.address } });
@@ -136,6 +158,12 @@ export async function POST(req: Request) {
       const venue = await db.venue.findUnique({ where: { ownerId: user.id } });
       if (!venue) throw new InputError('Сначала заполните профиль заведения');
       if (!venue.approved) throw new InputError('Публикация доступна после одобрения заведения', 403);
+      const copyFromId = !data.id && data.copyFromId ? integer(data.copyFromId) : null;
+      const copyTemplate = copyFromId ? await db.offer.findFirst({
+        where: { id: copyFromId, venueId: venue.id, status: { not: 'DELETED' } },
+        select: { photo: true },
+      }) : null;
+      if (copyFromId && !copyTemplate) throw new InputError('Исходное предложение не найдено', 404);
       const price = integer(data.price, 1, 1000000) * 100;
       const oldPrice = integer(data.oldPrice, price / 100, 1000000) * 100;
       const pickupStart = pickupDate(data.pickupStart, 'начало выдачи');
@@ -155,12 +183,13 @@ export async function POST(req: Request) {
         storage: field(data.storage, 'хранение', 600),
         pickupStart, pickupEnd, expiresAt,
         pickup: format.formatRange(pickupStart, pickupEnd),
-        ...(data.photo !== undefined ? { photo: photoData(data.photo) } : {}),
+        ...(data.photo !== undefined ? { photo: photoData(data.photo) } : copyTemplate ? { photo: copyTemplate.photo } : {}),
       };
       if (data.id) {
+        const resubmit = data.resubmit === true;
         const result = await db.offer.updateMany({
-          where: { id: integer(data.id), venueId: venue.id, status: { in: ['ACTIVE', 'PAUSED'] } },
-          data: fields,
+          where: { id: integer(data.id), venueId: venue.id, status: { in: resubmit ? ['REJECTED'] : ['ACTIVE', 'PAUSED'] } },
+          data: { ...fields, ...(resubmit ? { status: 'PENDING_REVIEW', moderationReason: null } : {}) },
         });
         if (!result.count) throw new InputError('Это предложение недоступно для редактирования', 409);
       } else {
@@ -210,19 +239,31 @@ export async function POST(req: Request) {
         });
       } else if (data.action === 'venueApproval') {
         const approved = data.enabled === true;
+        const reason = approved ? null : field(data.reason, 'причина отказа', 600, 5);
         await db.$transaction(async tx => {
-          await tx.venue.update({ where: { id }, data: { approved } });
+          await tx.venue.update({ where: { id }, data: { approved, moderationReason: reason } });
           if (approved) {
             await tx.offer.updateMany({ where: { venueId: id, status: 'DRAFT' }, data: { status: 'ACTIVE' } });
           }
         });
       } else if (data.action === 'offerApproval') {
         const status = data.enabled === true ? 'ACTIVE' : 'REJECTED';
+        const reason = status === 'REJECTED' ? field(data.reason, 'причина снятия', 600, 5) : null;
         const updated = await db.offer.updateMany({
-          where: { id, ...(status === 'ACTIVE' ? { OR: [{ venueId: null }, { place: { approved: true, owner: { enabled: true } } }] } : {}) },
-          data: { status },
+          where: {
+            id,
+            status: status === 'ACTIVE' ? { in: ['REJECTED', 'PENDING_REVIEW'] } : { not: 'DELETED' },
+            ...(status === 'ACTIVE' ? { OR: [{ venueId: null }, { place: { approved: true, owner: { enabled: true } } }] } : {}),
+          },
+          data: { status, moderationReason: reason },
         });
         if (!updated.count) throw new InputError('Сначала одобрите заведение и проверьте аккаунт партнёра', 409);
+      } else if (data.action === 'offerDelete') {
+        const deleted = await db.offer.updateMany({
+          where: { id, status: { not: 'DELETED' } },
+          data: { status: 'DELETED', moderationReason: null },
+        });
+        if (!deleted.count) throw new InputError('Предложение не найдено', 404);
       } else throw new InputError('Действие недоступно', 403);
     } else {
       throw new InputError('Действие недоступно для вашей роли', 403);
