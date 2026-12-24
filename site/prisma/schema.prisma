@@ -36,6 +36,7 @@ model User {
   enabled Boolean @default(true)
   consentedAt DateTime?
   sessions Session[]
+  passwordReset PasswordReset?
   venue Venue?
   bookings Booking[]
   favorites Favorite[]
@@ -46,6 +47,14 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   expires DateTime
   @@index([userId])
+}
+model PasswordReset {
+  id String @id
+  userId Int @unique
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email String
+  expiresAt DateTime
+  requestedAt DateTime
 }
 model LoginRate {
   key String @id

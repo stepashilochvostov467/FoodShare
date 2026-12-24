@@ -7,7 +7,7 @@ import MapCanvas from '../map-canvas';
 type Choice = { id: string; label: string; lat: number; lon: number };
 type Venue = { address: string; lat: number | null; lon: number | null };
 
-export default function VenueAddressField({ venue }: { venue?: Venue | null }) {
+export default function VenueAddressField({ venue, yandexKey }: { venue?: Venue | null; yandexKey?: string }) {
   const inputId = useId();
   const [value, setValue] = useState(venue?.address ?? '');
   const [selected, setSelected] = useState<Choice | null>(null);
@@ -85,7 +85,7 @@ export default function VenueAddressField({ venue }: { venue?: Venue | null }) {
       <button type="button" className="secondary" aria-expanded={preview} onClick={() => setPreview(!preview)}>
         <MapPin size={16}/>{preview ? 'Скрыть карту' : 'Проверить адрес на карте'}
       </button>
-      {preview && <MapCanvas locations={locations}/>}
+      {preview && <MapCanvas locations={locations} apiKey={yandexKey}/>}
     </div>}
   </div>;
 }

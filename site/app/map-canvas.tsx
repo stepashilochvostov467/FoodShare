@@ -63,6 +63,13 @@ function locationBounds(points: MapLocation[]): Bounds {
   ];
 }
 
+function yandexUrl(locations: MapLocation[]) {
+  const center = locations.length === 1 ? coordinates(locations[0]) : kirov;
+  const params = new URLSearchParams({ ll: center[1] + ',' + center[0], z: locations.length === 1 ? '16' : '12' });
+  if (locations.length) params.set('pt', locations.map(point => point.lon + ',' + point.lat).join('~'));
+  return 'https://yandex.ru/maps/?' + params.toString();
+}
+
 export default function MapCanvas({ locations, apiKey, selectedId, onSelect }: {
   locations: MapLocation[];
   apiKey?: string;
@@ -75,59 +82,35 @@ export default function MapCanvas({ locations, apiKey, selectedId, onSelect }: {
 
   useEffect(() => {
     const container = box.current;
-    if (!container) return;
+    if (!container || !apiKey) return;
+    const key = apiKey;
     let active = true;
     let current: MapView | undefined;
     const center = locations.length === 1 ? coordinates(locations[0]) : [...kirov] as Coordinates;
     const zoom = locations.length === 1 ? 16 : 13;
 
     async function start(element: HTMLDivElement) {
-      if (apiKey) {
-        try {
-          const api = await getYandexMap(apiKey);
-          if (!active) return;
-          const map = new api.Map(element, { center, zoom, controls: ['zoomControl'] }, { suppressMapOpenBlock: true });
-          current = { focus: point => map.setCenter(coordinates(point), 16), destroy: () => map.destroy() };
-          for (const point of locations) {
-            const marker = new api.Placemark(coordinates(point), {}, { preset: 'islands#darkGreenIcon', openBalloonOnClick: false });
-            marker.events.add('click', () => onSelect?.(point.id));
-            map.geoObjects.add(marker);
-          }
-          if (locations.length > 1) map.setBounds(locationBounds(locations), { checkZoomRange: true, zoomMargin: 35 });
-          setView(current);
-          return;
-        } catch {
-          if (!active) return;
-          current?.destroy();
-          current = undefined;
-        }
-      }
-
-      const leaflet = await import('leaflet');
+      const api = await getYandexMap(key);
       if (!active) return;
-      const map = leaflet.map(element, { scrollWheelZoom: false }).setView(center, zoom);
-      current = { focus: point => map.setView(coordinates(point), 16), destroy: () => map.remove() };
-      const tiles = leaflet.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
-      tiles.on('tileerror', () => { if (active) setFailed(true); });
-      tiles.on('tileload', () => { if (active) setFailed(false); });
-      const icon = leaflet.divIcon({ className: 'foodshare-map-pin', iconSize: [26, 26], iconAnchor: [13, 13] });
+      const map = new api.Map(element, { center, zoom, controls: ['zoomControl'] }, { suppressMapOpenBlock: true });
+      current = { focus: point => map.setCenter(coordinates(point), 16), destroy: () => map.destroy() };
       for (const point of locations) {
-        const marker = leaflet.marker(coordinates(point), {
-          icon, title: point.name, alt: point.name, keyboard: !!onSelect, interactive: !!onSelect,
-        }).addTo(map);
-        marker.getElement()?.setAttribute('aria-label', point.name);
-        marker.on('click', () => onSelect?.(point.id));
+        const marker = new api.Placemark(coordinates(point), {}, { preset: 'islands#darkGreenIcon', openBalloonOnClick: false });
+        marker.events.add('click', () => onSelect?.(point.id));
+        map.geoObjects.add(marker);
       }
-      if (locations.length > 1) map.fitBounds(locationBounds(locations), { padding: [35, 35], maxZoom: 16 });
+      if (locations.length > 1) map.setBounds(locationBounds(locations), { checkZoomRange: true, zoomMargin: 35 });
       setView(current);
     }
 
     setFailed(false);
     setView(null);
-    void start(container).catch(() => { if (active) setFailed(true); });
+    void start(container).catch(() => {
+      if (!active) return;
+      current?.destroy();
+      current = undefined;
+      setFailed(true);
+    });
     return () => { active = false; current?.destroy(); };
   }, [apiKey, locations, onSelect]);
 
@@ -137,8 +120,8 @@ export default function MapCanvas({ locations, apiKey, selectedId, onSelect }: {
   }, [locations, selectedId, view]);
 
   return <div className="map-canvas">
-    <div ref={box} className="offer-map" aria-label="Интерактивная карта"/>
-    {!view && !failed && <p role="status">Загружаем карту…</p>}
-    {failed && <p role="status">Не удалось загрузить карту целиком.</p>}
+    {apiKey && !failed && <div ref={box} className="offer-map" aria-label="Яндекс Карты"/>}
+    {apiKey && !view && !failed && <p role="status">Загружаем Яндекс Карты…</p>}
+    {(!apiKey || failed) && <a className="secondary" href={yandexUrl(locations)} target="_blank" rel="noopener noreferrer">Открыть в Яндекс Картах</a>}
   </div>;
 }

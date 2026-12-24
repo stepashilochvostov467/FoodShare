@@ -46,6 +46,7 @@ export default function LoginForm({ initialRegister = false, initialRole = 'CUST
           <label>Пароль<input name="password" type="password" required minLength={10} maxLength={128} autoComplete={register ? 'new-password' : 'current-password'}/></label>
           <button className="primary" disabled={pending}>{pending ? 'Подождите…' : register ? 'Зарегистрироваться' : 'Войти'}</button>
         </form>
+        {!register && <p><a className="catalog-link" href="/reset-password">Забыли пароль?</a></p>}
         <button className="text-button" disabled={pending} onClick={() => {setRegister(!register); setError('');}}>
           {register ? 'У меня уже есть аккаунт' : 'Создать аккаунт'}
         </button>

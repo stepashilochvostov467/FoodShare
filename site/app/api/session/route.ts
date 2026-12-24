@@ -4,6 +4,7 @@ import { db } from '../../../lib/db';
 import { currentUser, openSession, closeSession, userFields } from '../../../lib/auth';
 import { hashPassword, verifyPassword } from '../../../lib/credentials.mjs';
 import { body, fail, field, InputError } from '../../../lib/request';
+import { newPassword } from '../../../lib/password';
 
 function validPhone(value: unknown, required: boolean) {
   if ((value == null || value === '') && !required) return null;
@@ -23,6 +24,28 @@ export async function POST(req: Request) {
     const data = await body(req);
     if (data.action === 'logout') {
       await closeSession();
+      return NextResponse.json({ ok: true });
+    }
+    if (data.action === 'changePassword') {
+      const user = await currentUser();
+      if (!user || user.role === 'ADMIN') throw new InputError('Войдите как покупатель или партнёр', 403);
+      const password = newPassword(data.password, data.confirmation);
+      const account = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { password: true } });
+      if (typeof data.currentPassword !== 'string' || data.currentPassword.length > 128 || !verifyPassword(data.currentPassword, account.password)) {
+        throw new InputError('Текущий пароль указан неверно', 403);
+      }
+      if (password === data.currentPassword) throw new InputError('Выберите пароль, отличный от текущего');
+      const passwordHash = hashPassword(password);
+      await db.$transaction(async tx => {
+        const updated = await tx.user.updateMany({
+          where: { id: user.id, enabled: true, password: account.password },
+          data: { password: passwordHash },
+        });
+        if (!updated.count) throw new InputError('Пароль уже изменился. Войдите заново.', 409);
+        await tx.passwordReset.deleteMany({ where: { userId: user.id } });
+        await tx.session.deleteMany({ where: { userId: user.id } });
+      });
+      await openSession(user.id);
       return NextResponse.json({ ok: true });
     }
     const email = field(data.email, 'электронная почта', 150).toLowerCase();

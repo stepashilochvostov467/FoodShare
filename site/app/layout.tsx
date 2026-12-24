@@ -1,4 +1,3 @@
-import 'leaflet/dist/leaflet.css';
 import './globals.css';
 import './cabinet.css';
 import './reference-design.css';

@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LogOut } from 'lucide-react';
 import { MobileNav, SiteHeader } from '../site-nav';
 import VenueAddressField from './venue-address-field';
+import ChangePasswordForm from './change-password-form';
 
 type Role = 'CUSTOMER' | 'PARTNER' | 'ADMIN';
 type User = { id: number; role: Role; name: string; email: string; phone: string | null; enabled: boolean };
@@ -76,7 +77,7 @@ function OfferPhoto({ offer }: { offer: Offer }) {
   return <img className="moderation-photo" src={offer.photo} alt={offer.title} onError={() => setFailed(true)}/>;
 }
 
-export default function Portal({ role, customerPage = 'profile' }: { role: Role; customerPage?: 'profile' | 'orders' }) {
+export default function Portal({ role, customerPage = 'profile', yandexKey }: { role: Role; customerPage?: 'profile' | 'orders'; yandexKey?: string }) {
   const isCustomerOrders = role === 'CUSTOMER' && customerPage === 'orders';
   const [user, setUser] = useState<User | null>(null);
   const [data, setData] = useState<Data | null>(null);
@@ -271,7 +272,7 @@ export default function Portal({ role, customerPage = 'profile' }: { role: Role;
           {data.venue?.moderationReason && !data.venue.approved && <div className="notice error"><strong>Причина отказа:</strong> {data.venue.moderationReason}</div>}
           <form onSubmit={event => change({ ...formValues(event), action: 'venue' }, 'Профиль заведения сохранён')}>
             <label>Название<input name="name" required defaultValue={data.venue?.name}/></label>
-            <VenueAddressField key={data.venue?.address + ':' + data.venue?.lat} venue={data.venue}/>
+            <VenueAddressField key={data.venue?.address + ':' + data.venue?.lat} venue={data.venue} yandexKey={yandexKey}/>
             <label>Описание<input name="description" maxLength={600} defaultValue={data.venue?.description}/></label>
             <button className="primary" disabled={pending}>{data.venue?.approved ? 'Сохранить профиль' : 'Отправить на модерацию'}</button>
           </form>
@@ -376,6 +377,7 @@ export default function Portal({ role, customerPage = 'profile' }: { role: Role;
         <Group title="Пользователи">{data.users?.map(account => <div className="record" key={account.id}><div><strong>{account.name}</strong><p>{account.email} · {roles[account.role]} · {account.enabled ? 'Активен' : 'Заблокирован'}</p></div>{account.id !== data.user.id && <button className="secondary" disabled={pending} onClick={() => change({ action: 'userEnabled', id: account.id, enabled: !account.enabled })}>{account.enabled ? 'Заблокировать' : 'Разблокировать'}</button>}</div>)}</Group>
       </>}
 
+      {data && ((role === 'CUSTOMER' && !isCustomerOrders) || (role === 'PARTNER' && partnerTab === 'workspace')) && <Group title="Изменить пароль"><ChangePasswordForm/></Group>}
       {data && (isCustomerOrders || role === 'ADMIN' || (role === 'PARTNER' && partnerTab === 'orders')) && <div id="orders"><Group title={role === 'PARTNER' ? 'Заказы покупателей' : 'Заказы'}><button className="secondary" disabled={pending} onClick={() => run(load)}>Обновить</button>
         {role === "CUSTOMER" && <div className="order-tabs tabs" aria-label="Список заказов"><button className={orderTab === "active" ? "active" : ""} onClick={() => setOrderTab("active")}>Активные</button><button className={orderTab === "history" ? "active" : ""} onClick={() => setOrderTab("history")}>История</button></div>}
         {!visibleOrders.length && <p>В этом списке пока нет заказов.</p>}
