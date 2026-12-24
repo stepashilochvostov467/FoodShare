@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { MapPin, Search } from 'lucide-react';
+import MapCanvas from '../map-canvas';
 
 type Choice = { id: string; label: string; lat: number; lon: number };
 type Venue = { address: string; lat: number | null; lon: number | null };
@@ -13,9 +14,13 @@ export default function VenueAddressField({ venue }: { venue?: Venue | null }) {
   const [results, setResults] = useState<Choice[]>([]);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [preview, setPreview] = useState(false);
   const version = useRef(0);
   const existing = value === venue?.address && venue.lat != null && venue.lon != null ? venue : null;
   const point = selected ?? existing;
+  const locations = useMemo(() => point?.lat != null && point.lon != null
+    ? [{ id: 1, name: value, lat: point.lat, lon: point.lon }]
+    : [], [point, value]);
 
   async function search() {
     if (loading || value.trim().length < 4) return;
@@ -53,6 +58,7 @@ export default function VenueAddressField({ venue }: { venue?: Venue | null }) {
           setResults([]);
           setMessage('');
           setLoading(false);
+          setPreview(false);
         }}
         onKeyDown={event => {
           if (event.key === 'Enter' && !point) {
@@ -75,9 +81,11 @@ export default function VenueAddressField({ venue }: { venue?: Venue | null }) {
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Данные © OpenStreetMap</a>
     </div>}
     {message && <p role="status">{message}</p>}
-    {point?.lat != null && point.lon != null && <p className="venue-address-confirmed">
-      <a className="catalog-link" href={'https://yandex.ru/maps/?pt=' + point.lon + ',' + point.lat + '&z=17&l=map'}
-        target="_blank" rel="noopener noreferrer"><MapPin size={16}/>Проверить точку на Яндекс Картах</a>
-    </p>}
+    {locations.length > 0 && <div className="venue-address-confirmed">
+      <button type="button" className="secondary" aria-expanded={preview} onClick={() => setPreview(!preview)}>
+        <MapPin size={16}/>{preview ? 'Скрыть карту' : 'Проверить адрес на карте'}
+      </button>
+      {preview && <MapCanvas locations={locations}/>}
+    </div>}
   </div>;
 }

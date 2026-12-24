@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Clock, Gift, Heart, MapPin, Search, ShoppingCart, SlidersHorizontal, X } from 'lucide-react';
 import { MobileNav, SiteHeader } from './site-nav';
-import OfferMap, { kirov } from './offer-map';
+import OfferMap, { type MapVenue } from './offer-map';
+import { kirov } from './map-canvas';
 import { cartCount, readCart, saveCart, type Cart } from '../lib/cart';
 
 type Offer = {
   id: number; title: string; venue: string; category: string; description: string;
-  price: number; oldPrice: number; quantity: number; pickup: string; address: string;
+  price: number; oldPrice: number; quantity: number; pickup: string; address: string; venueId?: number | null;
   photo?: string; ingredients: string; allergens: string; storage: string;
   expiresAt?: string; pickupStart?: string; pickupEnd?: string;
   place?: { name: string; address: string; lat: number | null; lon: number | null; owner?: { phone: string | null } };
@@ -59,7 +60,9 @@ function BoxPhoto({ offer }: { offer: Offer }) {
   </div>;
 }
 
-export default function Storefront({ catalogPage = false, yandexKey }: { catalogPage?: boolean; yandexKey?: string }) {
+export default function Storefront({ catalogPage = false, yandexKey, mapVenues = [], showMapInitially = false }: {
+  catalogPage?: boolean; yandexKey?: string; mapVenues?: MapVenue[]; showMapInitially?: boolean;
+}) {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [account, setAccount] = useState<Account | null>(null);
   const [favorites, setFavorites] = useState<number[]>([]);
@@ -69,7 +72,7 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
   const [radius, setRadius] = useState('');
   const [day, setDay] = useState('');
   const [time, setTime] = useState('');
-  const [map, setMap] = useState(false);
+  const [map, setMap] = useState(showMapInitially);
   const [filters, setFilters] = useState(false);
   const [selected, setSelected] = useState<Offer | null>(null);
   const [cart, setCart] = useState<Cart>({});
@@ -84,7 +87,6 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
     syncCart();
     window.addEventListener('foodshare-cart-change', syncCart);
     window.addEventListener('storage', syncCart);
-    if (catalogPage && new URLSearchParams(window.location.search).get('map') === '1') setMap(true);
     void load().catch(e => setError(e.message)).finally(() => setLoading(false));
     void request('/api/session').then(async user => {
       setAccount(user);
@@ -113,9 +115,9 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
     return true;
   }), [offers, category, query, maxPrice, radius, day, time]);
 
-  const points = useMemo(() => filtered.flatMap(offer =>
-    offer.quantity > 0 && offer.place?.lat != null && offer.place.lon != null
-      ? [{ id: offer.id, title: offer.title, venue: offer.place.name, price: offer.price, quantity: offer.quantity, lat: offer.place.lat, lon: offer.place.lon }] : []
+  const mapOffers = useMemo(() => filtered.flatMap(offer =>
+    offer.quantity > 0 && offer.venueId != null
+      ? [{ id: offer.id, title: offer.title, venueId: offer.venueId, price: offer.price, quantity: offer.quantity }] : []
   ), [filtered]);
   const accountLink = account?.role === 'ADMIN' ? '/admin' : account?.role === 'PARTNER' ? '/partner' : account ? '/customer' : '/login';
 
@@ -168,9 +170,13 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
         {catalogPage && <><div className="toolbar">
           <label className="search"><Search size={18}/><input aria-label="Поиск боксов" placeholder="Поиск по блюду или заведению" value={query} onChange={event => setQuery(event.target.value)}/></label>
           <button className="secondary filters-toggle" aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={17}/>Фильтры</button>
-          <button className="secondary" onClick={() => setMap(!map)}><MapPin size={17}/>{map ? 'Скрыть карту' : 'Карта'}</button>
+          <button className="secondary" aria-expanded={map} aria-controls={map ? 'catalog-map' : undefined} onClick={() => setMap(!map)}><MapPin size={17}/>{map ? 'Скрыть карту' : 'Карта'}</button>
         </div></>}
-        <div className={'catalog-layout' + (map ? ' with-map' : '')}>
+        {map && <div className="map-panel" id="catalog-map"><OfferMap venues={mapVenues} offers={mapOffers} apiKey={yandexKey} onOpenOffer={id => {
+          const offer = filtered.find(item => item.id === id);
+          if (offer) open(offer);
+        }}/></div>}
+        <div className="catalog-layout">
         {catalogPage && <aside className={'catalog-filters' + (filters ? ' expanded' : '')}>
           <div className="filter-title">Фильтры</div>
           <label>Категория<select value={category} onChange={event => setCategory(event.target.value)}>{['Все','Выпечка','Готовая еда','Продукты'].map(item => <option key={item}>{item}</option>)}</select></label>
@@ -194,7 +200,6 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
               <button onClick={() => open(offer)}>Подробнее <ArrowRight size={15}/></button></div></div></article>)}</div>
         {loading && <p>Загружаем каталог…</p>}{!loading && !filtered.length && !error && <div className="empty">Подходящих боксов пока нет.</div>}
         </div>
-        {map && <div className="map-panel"><OfferMap points={points} apiKey={yandexKey} onOpenOffer={id => { const offer = filtered.find(item => item.id === id); if (offer) open(offer); }}/></div>}
         </div>
       </section>
     </main>

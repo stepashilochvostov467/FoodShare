@@ -74,7 +74,6 @@ p { color: var(--muted); }
 .search input { width: 100%; min-width: 0; }
 .catalog-layout { display: grid; gap: 20px; }
 .catalog-screen .catalog-layout { grid-template-columns: minmax(200px, 245px) minmax(0, 1fr); align-items: start; }
-.catalog-screen .catalog-layout.with-map { grid-template-columns: minmax(195px, 220px) minmax(0, 1fr) minmax(260px, .75fr); }
 .catalog-screen .catalog-filters { display: flex; flex-direction: column; align-items: stretch; background: white; padding: 17px; border-radius: 16px; border: 1px solid var(--border); }
 .catalog-screen .catalog-filters input[type=number] { width: 100%; }
 .filter-title { font-weight: 750; margin-bottom: 7px; }
@@ -107,11 +106,6 @@ p { color: var(--muted); }
 .portal-login .portal-panel { width: 100%; }
 .portal #orders { scroll-margin-top: 20px; }
 .record--active { border-left: 3px solid #d5e8dc; padding-left: 10px; }
-@media (min-width: 701px) and (max-width: 1020px) {
-  .catalog-screen .catalog-layout.with-map { grid-template-columns: minmax(155px, 185px) minmax(0, 1fr); }
-  .catalog-screen .catalog-layout.with-map .map-panel { grid-column: 2; grid-row: 1; }
-  .catalog-screen .catalog-layout.with-map .catalog-results { grid-column: 2; grid-row: 2; }
-}
 @media (max-width: 700px) {
   .wrap { padding-inline: 18px; }
   .nav { height: 64px; }
@@ -148,12 +142,11 @@ p { color: var(--muted); }
   .favorite svg { width: 15px; height: 15px; }
   .catalog-screen .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
   .catalog-screen .toolbar .search { grid-column: 1 / -1; }
-  .catalog-screen .catalog-layout, .catalog-screen .catalog-layout.with-map { grid-template-columns: 1fr; }
+  .catalog-screen .catalog-layout { grid-template-columns: 1fr; }
   .catalog-screen .catalog-filters { display: none; }
   .catalog-screen .catalog-filters.expanded { display: grid; grid-template-columns: 1fr 1fr; }
   .filter-title, .catalog-filters .secondary { grid-column: 1 / -1; }
   .filters-toggle { display: inline-flex; }
-  .map-panel { grid-row: auto; order: -1; }
   .footer { margin-top: 0; padding-top: 13px; }
   .mobile-nav { border-top: 1px solid var(--border); box-shadow: none; z-index: 5; gap: 2px; }
   .mobile-nav a { flex: 1; min-height: 44px; justify-content: center; color: var(--muted); font-size: 11px; }
@@ -188,15 +181,6 @@ p { color: var(--muted); }
   flex-shrink: 0;
 }
 .demo-label { display: block; color: var(--green); font-size: 10px; font-weight: 700; margin-bottom: 4px; }
-.yandex-panel { padding: 14px; border: 1px solid var(--border); border-radius: 15px; background: #fff; }
-.yandex-panel-heading { display: grid; gap: 8px; margin-bottom: 12px; }
-.yandex-panel h2 { display: flex; align-items: center; gap: 8px; font-size: 18px; margin: 0; }
-.yandex-panel-heading .secondary { width: fit-content; }
-.yandex-panel .offer-map { margin-bottom: 10px; }
-.map-stop { padding: 10px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
-.map-stop > a { display: flex; gap: 6px; align-items: center; color: var(--green); }
-.map-stop ul { margin: 5px 0 0; padding-left: 19px; font-size: 13px; line-height: 1.55; }
-.map-stop a:hover { text-decoration: underline; }
 
 .demo-image-window {
   position: absolute;
@@ -216,12 +200,6 @@ p { color: var(--muted); }
 }
 .demo-photo-caption { margin: 5px 0 0; font-size: 11px; }
 
-.map-selection { margin-block: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--tint); }
-.map-selection h3 { margin: 0 0 8px; font-size: 15px; }
-.map-box { padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; }
-.map-box p { margin: 2px 0; font-size: 13px; }
-.map-stop-choice { border: 0; background: none; padding: 3px 0; color: var(--green); display: flex; align-items: center; gap: 7px; text-align: left; }
-.map-stop-choice[aria-pressed=true] strong { text-decoration: underline; }
 .venue-address-field > label { margin-bottom: 8px; }
 .venue-address-search { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
 .venue-address-search input { margin-top: 0; width: auto; min-width: min(100%, 210px); flex: 1; }
