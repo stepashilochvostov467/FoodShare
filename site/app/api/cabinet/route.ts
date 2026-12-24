@@ -92,6 +92,17 @@ function pickupDate(value: unknown, label: string) {
   return date;
 }
 
+function priceInKopecks(value: unknown, label: string) {
+  const input = typeof value === 'string' ? value.trim() : typeof value === 'number' ? String(value) : '';
+  const parts = /^(\d{1,7})(?:[,.](\d{1,2}))?$/.exec(input);
+  if (!parts) throw new InputError(`Укажите ${label} в рублях, например 249,90`);
+  const amount = Number(parts[1]) * 100 + Number((parts[2] ?? '').padEnd(2, '0'));
+  if (amount < 100 || amount > 100_000_000) {
+    throw new InputError(`Укажите ${label} от 1 до 1 000 000 ₽`);
+  }
+  return amount;
+}
+
 function photoData(value: unknown) {
   if (value === '') return null;
   const match = typeof value === 'string' && value.match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
@@ -213,8 +224,9 @@ export async function POST(req: Request) {
         select: { photo: true },
       }) : null;
       if (copyFromId && !copyTemplate) throw new InputError('Исходное предложение не найдено', 404);
-      const price = integer(data.price, 1, 1000000) * 100;
-      const oldPrice = integer(data.oldPrice, price / 100, 1000000) * 100;
+      const price = priceInKopecks(data.price, 'цену со скидкой');
+      const oldPrice = priceInKopecks(data.oldPrice, 'обычную цену');
+      if (oldPrice < price) throw new InputError('Обычная цена не может быть ниже цены со скидкой');
       const pickupStart = pickupDate(data.pickupStart, 'начало выдачи');
       const pickupEnd = pickupDate(data.pickupEnd, 'конец выдачи');
       const expiresAt = pickupDate(data.expiresAt, 'годен до');

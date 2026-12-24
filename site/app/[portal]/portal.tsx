@@ -27,6 +27,7 @@ const transitions: Record<string, string[]> = {
 const finishedOrders = new Set(['COLLECTED', 'CANCELLED', 'EXPIRED']);
 const needsConfirmation = (order: Booking) => order.status === 'PENDING' || order.status === 'PAID';
 const money = (value: number) => new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 }).format(value / 100);
+const priceInput = (kopecks?: number) => kopecks === undefined ? '' : (kopecks / 100).toFixed(2).replace('.', ',');
 const localDate = (date?: string) => date ? new Date(new Date(date).getTime() + 3 * 3600000).toISOString().slice(0, 16) : '';
 function repeatedOffer(offer: Offer): Offer {
   const now = Date.now();
@@ -291,8 +292,8 @@ export default function Portal({ role, customerPage = 'profile', yandexKey }: { 
             <div className="form-grid">
               <label>Название<input name="title" required defaultValue={selectedOffer?.title}/></label>
               <label>Категория<select name="category" defaultValue={selectedOffer?.category}>{['Выпечка','Готовая еда','Продукты'].map(category => <option key={category}>{category}</option>)}</select></label>
-              <label>Цена со скидкой, ₽<input type="number" name="price" required min="1" defaultValue={selectedOffer ? selectedOffer.price / 100 : ''}/></label>
-              <label>Обычная цена, ₽<input type="number" name="oldPrice" required min="1" defaultValue={selectedOffer ? selectedOffer.oldPrice / 100 : ''}/></label>
+              <label>Цена со скидкой, ₽<input type="text" inputMode="decimal" name="price" required maxLength={10} placeholder="249,90" defaultValue={priceInput(selectedOffer?.price)}/></label>
+              <label>Обычная цена, ₽<input type="text" inputMode="decimal" name="oldPrice" required maxLength={10} placeholder="349,90" defaultValue={priceInput(selectedOffer?.oldPrice)}/></label>
               {!editingOffer && <label>Количество<input name="quantity" type="number" required min="1" max="1000" defaultValue="1"/></label>}
               <label>Выдача с (Киров)<input name="pickupStart" type="datetime-local" required defaultValue={localDate(selectedOffer?.pickupStart)}/></label>
               <label>Выдача до (Киров)<input name="pickupEnd" type="datetime-local" required defaultValue={localDate(selectedOffer?.pickupEnd)}/></label>
