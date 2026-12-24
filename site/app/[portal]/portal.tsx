@@ -85,6 +85,7 @@ export default function Portal({ role }: { role: Role }) {
   const [edit, setEdit] = useState<Offer | 'new' | null>(null);
   const [copySource, setCopySource] = useState<Offer | null>(null);
   const [orderTab, setOrderTab] = useState<"active" | "history">("active");
+  const [partnerTab, setPartnerTab] = useState<'workspace' | 'orders'>('workspace');
   const [reviewFilter, setReviewFilter] = useState<'all' | 'pending'>('all');
   const [moderation, setModeration] = useState<{ kind: 'offer' | 'venue'; id: number } | null>(null);
   const [pickupCodes, setPickupCodes] = useState<Record<number, string>>({});
@@ -97,6 +98,10 @@ export default function Portal({ role }: { role: Role }) {
 
   useEffect(() => {
     load().catch(e => setError(e.message)).finally(() => setReady(true));
+  }, [role]);
+
+  useEffect(() => {
+    if (role === 'PARTNER' && window.location.hash === '#orders') setPartnerTab('orders');
   }, [role]);
 
   async function run(work: () => Promise<void>, success = '') {
@@ -178,7 +183,8 @@ export default function Portal({ role }: { role: Role }) {
     .sort((a, b) => Number(b.status === 'PENDING_REVIEW') - Number(a.status === 'PENDING_REVIEW'));
   const showLogin = ready && !user;
 
-  return <><SiteHeader active={role === 'PARTNER' ? 'partner' : undefined} signedIn={!!user} accountLink={user ? links[user.role] : "/login"}/>
+  const activeSection = role === 'PARTNER' ? partnerTab === 'orders' ? 'orders' : 'partner' : role === 'CUSTOMER' || role === 'ADMIN' ? 'orders' : undefined;
+  return <><SiteHeader active={activeSection} signedIn={!!user} accountLink={user ? links[user.role] : "/login"} role={role}/>
     <main className="wrap portal">
       <div className="portal-heading"><div><h1>{role === 'ADMIN' ? 'Панель администратора' : 'Кабинет ' + (role === 'CUSTOMER' ? 'покупателя' : 'партнёра')}</h1>
         {user && <p>{user.name} · {user.email}</p>}</div>
@@ -193,6 +199,11 @@ export default function Portal({ role }: { role: Role }) {
       {ready && user && user.role !== role && <div className="notice">Вы вошли как {roles[user.role].toLowerCase()}. <a href={links[user.role]}>Открыть свой кабинет</a> или выйдите и войдите под другой ролью.</div>}
       {showLogin && <a className="catalog-link" href="/login">Войти в FoodShare</a>}
 
+      {data && role === 'PARTNER' && <div className="portal-tabs tabs" aria-label="Разделы кабинета партнёра">
+        <button type="button" className={partnerTab === 'workspace' ? 'active' : ''} aria-current={partnerTab === 'workspace' ? 'page' : undefined} onClick={() => { setPartnerTab('workspace'); history.replaceState(null, '', '/partner'); }}>Предложения и заведение</button>
+        <button type="button" className={partnerTab === 'orders' ? 'active' : ''} aria-current={partnerTab === 'orders' ? 'page' : undefined} onClick={() => { setPartnerTab('orders'); history.replaceState(null, '', '/partner#orders'); }}>Заказы покупателей <span className="tab-count">{data.bookings.filter(order => !['COLLECTED', 'CANCELLED'].includes(order.status)).length}</span></button>
+      </div>}
+
 
 
       {data && role === 'CUSTOMER' && <><div className="portal-columns portal-stats"><Group title="Спасённые боксы"><strong className="metric">{completed.reduce((sum, order) => sum + order.quantity, 0)}</strong></Group><Group title="Экономия"><strong className="metric">{money(completed.reduce((sum, order) => sum + ((order.oldPrice ?? order.offer.oldPrice) - (order.price ?? order.offer.price)) * order.quantity, 0))}</strong></Group></div>
@@ -200,7 +211,7 @@ export default function Portal({ role }: { role: Role }) {
         <Group title="Избранное">{!data.favorites?.length && <p>Сохраняйте боксы в каталоге.</p>}{data.favorites?.map(offer => <div className="record" key={offer.id}><a href={'/catalog#box-' + offer.id}>{offer.title}</a><button className="secondary" disabled={pending} onClick={() => change({ action: 'favorite', id: offer.id, enabled: false })}>Убрать</button></div>)}</Group>
       </>}
 
-      {data && role === 'PARTNER' && <>
+      {data && role === 'PARTNER' && partnerTab === 'workspace' && <>
         <Group title="Контактный номер"><p>Покупатели увидят этот номер в карточках ваших боксов и смогут позвонить в заведение.</p><form onSubmit={event => change({ ...formValues(event), action: 'accountPhone' }, 'Телефон сохранён')}><label>Телефон<input name="phone" type="tel" required minLength={7} maxLength={30} defaultValue={data.user.phone ?? ''}/></label><button className="primary" disabled={pending}>Сохранить телефон</button></form></Group>
         <Group title="Заведение">
           <p>{data.venue?.approved ? 'Одобрено. Новые боксы сразу появятся в каталоге.' : data.venue ? 'На модерации. После одобрения можно публиковать боксы.' : 'Заполните профиль заведения.'}</p>
@@ -301,17 +312,20 @@ export default function Portal({ role }: { role: Role }) {
         <Group title="Пользователи">{data.users?.map(account => <div className="record" key={account.id}><div><strong>{account.name}</strong><p>{account.email} · {roles[account.role]} · {account.enabled ? 'Активен' : 'Заблокирован'}</p></div>{account.id !== data.user.id && <button className="secondary" disabled={pending} onClick={() => change({ action: 'userEnabled', id: account.id, enabled: !account.enabled })}>{account.enabled ? 'Заблокировать' : 'Разблокировать'}</button>}</div>)}</Group>
       </>}
 
-      {data && <div id="orders"><Group title="Заказы"><button className="secondary" disabled={pending} onClick={() => run(load)}>Обновить</button>
+      {data && (role !== 'PARTNER' || partnerTab === 'orders') && <div id="orders"><Group title={role === 'PARTNER' ? 'Заказы покупателей' : 'Заказы'}><button className="secondary" disabled={pending} onClick={() => run(load)}>Обновить</button>
         {role === "CUSTOMER" && <div className="order-tabs tabs" aria-label="Список заказов"><button className={orderTab === "active" ? "active" : ""} onClick={() => setOrderTab("active")}>Активные</button><button className={orderTab === "history" ? "active" : ""} onClick={() => setOrderTab("history")}>История</button></div>}
         {!visibleOrders.length && <p>В этом списке пока нет заказов.</p>}
         {visibleOrders.map(order => <div className="record" key={order.id}>
-          <div><strong>№{order.id} · {order.offer.title}</strong><p>{statuses[order.status]} · {order.quantity} шт. · {money((order.price ?? order.offer.price) * order.quantity)} · тестовая оплата</p>
+          <div><strong>№{order.id} · {order.offer.title}</strong><p>{statuses[order.status]} · {order.quantity} шт. · {money((order.price ?? order.offer.price) * order.quantity)} · деньги не списывались</p>
           <p>{order.offer.pickup} · {order.offer.address}</p>
           {role === 'CUSTOMER' && order.offer.place?.owner?.phone && <p>Телефон заведения: <a href={'tel:' + order.offer.place.owner.phone.replace(/[^\d+]/g, '')}>{order.offer.place.owner.phone}</a></p>}
           {role === 'PARTNER' && <p>Покупатель: {order.customer} · {order.phone && <a href={'tel:' + order.phone.replace(/[^\d+]/g, '')}>Позвонить: {order.phone}</a>}</p>}
           {role === 'ADMIN' && <p>{order.customer} · {order.phone}</p>}
           {role === 'CUSTOMER' && order.pickupCode && !['COLLECTED', 'CANCELLED'].includes(order.status) && <p className="pickup-code-line">Код получения: <code>{order.pickupCode}</code></p>}</div>
-          {role !== 'ADMIN' && <div className="controls">{(role === 'CUSTOMER' ? order.status === 'PENDING' ? ['CANCELLED'] : [] : (transitions[order.status] ?? []).filter(status => status !== 'COLLECTED')).map(status => <button key={status} className="secondary" disabled={pending} onClick={() => change({ action: 'bookingStatus', id: order.id, status })}>{({ CONFIRMED: 'Подтвердить', READY: 'Готов к выдаче', CANCELLED: 'Отменить' } as Record<string, string>)[status]}</button>)}
+          {role !== 'ADMIN' && <div className="controls">{(role === 'CUSTOMER' ? order.status === 'PENDING' ? ['CANCELLED'] : [] : (transitions[order.status] ?? []).filter(status => status !== 'COLLECTED')).map(status => <button key={status} className="secondary" disabled={pending} onClick={() => {
+            if (status === 'CANCELLED' && !window.confirm(`Отменить заказ №${order.id}? Бронь будет снята, а боксы вернутся в наличие.`)) return;
+            void change({ action: 'bookingStatus', id: order.id, status });
+          }}>{status === 'CANCELLED' ? 'Отменить заказ' : ({ CONFIRMED: 'Подтвердить', READY: 'Готов к выдаче' } as Record<string, string>)[status]}</button>)}
             {role === 'PARTNER' && order.status === 'READY' && <form className="inline-form pickup-verify" onSubmit={event => {
               const values = formValues(event);
               void change({ action: 'bookingStatus', id: order.id, status: 'COLLECTED', pickupCode: values.pickupCode }, 'Код подтверждён, бокс выдан');
@@ -321,7 +335,7 @@ export default function Portal({ role }: { role: Role }) {
               <button className="secondary" disabled={pending}>Проверить и выдать</button>
             </form>}</div>}
         </div>)}</Group></div>}
-    </main><MobileNav active="profile" accountLink={user ? links[user.role] : "/login"}/></>;
+    </main><MobileNav active={activeSection === 'orders' ? 'orders' : 'profile'} accountLink={user ? links[user.role] : "/login"} role={role}/></>;
 }
 
 

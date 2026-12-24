@@ -4,9 +4,9 @@ import { useState, type FormEvent } from 'react';
 import { MobileNav, SiteHeader } from '../site-nav';
 import { cabinetPath } from '../../lib/cabinet-path';
 
-export default function LoginForm({ initialRegister = false, nextPath }: { initialRegister?: boolean; nextPath?: string }) {
+export default function LoginForm({ initialRegister = false, initialRole = 'CUSTOMER', nextPath }: { initialRegister?: boolean; initialRole?: 'CUSTOMER' | 'PARTNER'; nextPath?: string }) {
   const [register, setRegister] = useState(initialRegister);
-  const [accountRole, setAccountRole] = useState<'CUSTOMER' | 'PARTNER'>('CUSTOMER');
+  const [accountRole, setAccountRole] = useState<'CUSTOMER' | 'PARTNER'>(initialRole);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 

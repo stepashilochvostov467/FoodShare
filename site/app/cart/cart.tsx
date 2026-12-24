@@ -110,7 +110,7 @@ export default function CartPage() {
     }
   }
 
-  return <><SiteHeader active="catalog" signedIn={!!account} accountLink={accountLink}/>
+  return <><SiteHeader active="catalog" signedIn={!!account} accountLink={accountLink} role={account?.role}/>
     <main className="wrap cart-page">
       <a className="cart-back" href="/catalog"><ArrowLeft size={17}/> Вернуться в каталог</a>
       <h1>Корзина</h1>
@@ -118,14 +118,16 @@ export default function CartPage() {
       {error && <div className="notice error" role="alert">{error}</div>}
       {receipt && <section className="portal-panel pickup-receipt" role="status">
         <h2>Заказ оформлен</h2>
-        <p>Тестовая оплата подтверждена. Деньги не списывались.</p>
+        <p>Заказ подтверждён. Денежные средства не списывались.</p>
         <p>Покажите партнёру код получения каждой позиции.</p>
         {receipt.map(item => <div className="pickup-receipt-item" key={item.id}>
           <div><strong>№{item.id} · {item.title}</strong><p>{item.venue} · {item.quantity} шт. · {item.pickup}</p>{item.contactPhone && <p>Телефон заведения: <a href={'tel:' + item.contactPhone.replace(/[^\d+]/g, '')}>{item.contactPhone}</a></p>}</div>
           <code className="pickup-code">{item.code}</code>
         </div>)}
-        {account?.role === 'CUSTOMER' && <a className="catalog-link" href="/customer#orders">Мои заказы</a>}
-        <button type="button" className="secondary" onClick={() => { localStorage.removeItem(receiptKey); setReceipt(null); }}>Я записал код</button>
+        <div className="controls pickup-receipt-actions">
+          {account?.role === 'CUSTOMER' && <a className="secondary" href="/customer#orders">Мои заказы</a>}
+          <button type="button" className="secondary" onClick={() => { localStorage.removeItem(receiptKey); setReceipt(null); }}>Я записал код</button>
+        </div>
       </section>}
       {!loading && !receipt && !items.length && <section className="portal-panel"><p>Корзина пуста.</p><a className="primary" href="/catalog">Выбрать боксы</a></section>}
       {!!items.length && <>
@@ -163,12 +165,12 @@ export default function CartPage() {
         </form></section>}
         {accountReady && account?.role === 'CUSTOMER' && paymentStep && <section className="portal-panel mock-payment">
           <h2>Оплата заказа</h2>
-          <p className="payment-notice">Тестовый экран оплаты. Деньги не списываются.</p>
+          <p className="payment-notice">Оплата через сайт пока не подключена. Денежные средства не списываются.</p>
           <div className="payment-summary"><span>К оплате</span><strong>{money(total)}</strong></div>
-          <div className="controls"><button type="button" className="primary checkout-submit" disabled={busy || items.some(item => !item.offer)} onClick={() => void completePayment()}>{busy ? 'Обрабатываем заказ…' : 'Подтвердить тестовую оплату'}</button><button type="button" className="secondary" disabled={busy} onClick={() => setPaymentStep(false)}>Назад к заказу</button></div>
+          <div className="controls"><button type="button" className="primary checkout-submit" disabled={busy || items.some(item => !item.offer)} onClick={() => void completePayment()}>{busy ? 'Обрабатываем заказ…' : 'Подтвердить заказ'}</button><button type="button" className="secondary" disabled={busy} onClick={() => setPaymentStep(false)}>Назад к заказу</button></div>
         </section>}
       </>}
     </main>
-    <MobileNav active="catalog" accountLink={accountLink}/>
+    <MobileNav active="catalog" accountLink={accountLink} role={account?.role}/>
   </>;
 }

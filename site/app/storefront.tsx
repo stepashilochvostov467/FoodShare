@@ -152,7 +152,7 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
   const items = catalogPage ? filtered : prominent;
   const active = catalogPage ? 'catalog' : 'home';
   const basketCount = cartCount(cart);
-  return <><SiteHeader active={active} accountLink={accountLink} signedIn={!!account}/>
+  return <><SiteHeader active={active} accountLink={accountLink} signedIn={!!account} role={account?.role}/>
     <main id="top" className={catalogPage ? 'catalog-screen' : 'home-screen'}>
       {!catalogPage && <div className="wrap home-intro">
         <h1>Еда со смыслом. Выгода рядом.</h1>
@@ -197,7 +197,7 @@ export default function Storefront({ catalogPage = false, yandexKey }: { catalog
       </section>
     </main>
     <footer><div className="wrap footer"><p>FoodShare · Спасаем еду вместе</p><div className="account-links"><a href="/partner">Для заведений</a><a href="/login">Вход</a></div></div></footer>
-    <MobileNav active={active} accountLink={accountLink}/>
+    <MobileNav active={active} accountLink={accountLink} role={account?.role}/>
     {selected && <div className="overlay" onClick={() => { if (!busy) { setSelected(null); setError(''); } }}>
       <section className="modal offer-dialog" role="dialog" aria-modal="true" aria-labelledby="box-title" onClick={event => event.stopPropagation()}>
         <button className="close" disabled={busy} onClick={() => { setSelected(null); setError(''); }} aria-label="Закрыть"><X/></button>
