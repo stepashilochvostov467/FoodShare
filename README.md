@@ -1,6 +1,6 @@
 # FoodShare
 
-FoodShare helps customers reserve surplus food boxes from local cafes, bakeries, and shops. The site includes customer, partner, and administrator accounts.
+FoodShare helps customers reserve surplus food boxes from local cafes, bakeries, and shops. The site includes customer, partner, and administrator accounts. Purchases require a customer account. The payment screen is a test stub and does not charge money.
 
 The repository includes the Next.js site, PostgreSQL schema and migrations, database setup scripts, and starting records. Database structure changes are versioned in `site/prisma/migrations/`.
 

@@ -19,8 +19,9 @@ export async function POST(req: Request) {
     if (data.consent !== true) throw new InputError('Подтвердите согласие на обработку персональных данных');
 
     const user = await currentUser();
-    if (user && user.role !== 'CUSTOMER') throw new InputError('Для брони войдите как покупатель или выйдите из кабинета', 403);
-    const customer = user?.name ?? field(data.customer, 'имя', 100, 2);
+    if (!user) throw new InputError('Для оформления заказа войдите или создайте аккаунт покупателя', 401);
+    if (user.role !== 'CUSTOMER') throw new InputError('Для покупки войдите как покупатель', 403);
+    const customer = user.name;
     const phone = user?.phone || validPhone(data.phone);
     const rawItems = Array.isArray(data.items) ? data.items : [{ offerId: data.offerId, quantity: 1 }];
     if (!rawItems.length || rawItems.length > 30) throw new InputError('В корзине должно быть от 1 до 30 позиций');

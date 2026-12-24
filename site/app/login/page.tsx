@@ -5,8 +5,9 @@ import LoginForm from './login-form';
 
 export const metadata = { title: 'Вход — FoodShare' };
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ register?: string; next?: string }> }) {
   const user = await currentUser();
   if (user) redirect(cabinetPath[user.role]);
-  return <LoginForm/>;
+  const params = await searchParams;
+  return <LoginForm initialRegister={params.register === '1'} nextPath={params.next === '/cart' ? '/cart' : undefined}/>;
 }

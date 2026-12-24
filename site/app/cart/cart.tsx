@@ -27,6 +27,9 @@ export default function CartPage() {
   const [account, setAccount] = useState<Account | null>(null);
   const [accountReady, setAccountReady] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptItem[] | null>(null);
+  const [paymentStep, setPaymentStep] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
+  const [checkoutPhone, setCheckoutPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -65,17 +68,23 @@ export default function CartPage() {
     setCart(next);
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const values = new FormData(event.currentTarget);
+    setConsentAccepted(values.get('consent') === 'on');
+    setCheckoutPhone(String(values.get('phone') ?? ''));
+    setPaymentStep(true);
+    setError('');
+  }
+
+  async function completePayment() {
     setBusy(true);
     setError('');
     try {
       const result = await request('/api/bookings', {
         items: items.map(item => ({ offerId: item.id, quantity: item.quantity })),
-        customer: values.customer,
-        phone: values.phone,
-        consent: values.consent === 'on',
+        consent: consentAccepted,
+        phone: checkoutPhone,
       });
       setReceipt(result.orders as ReceiptItem[]);
       localStorage.setItem(receiptKey, JSON.stringify(result.orders));
@@ -89,6 +98,18 @@ export default function CartPage() {
     }
   }
 
+  async function switchToCustomer() {
+    setBusy(true);
+    setError('');
+    try {
+      await request('/api/session', { action: 'logout' });
+      window.location.replace('/login?register=1&next=%2Fcart');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Не удалось выйти из аккаунта');
+      setBusy(false);
+    }
+  }
+
   return <><SiteHeader active="catalog" signedIn={!!account} accountLink={accountLink}/>
     <main className="wrap cart-page">
       <a className="cart-back" href="/catalog"><ArrowLeft size={17}/> Вернуться в каталог</a>
@@ -97,6 +118,7 @@ export default function CartPage() {
       {error && <div className="notice error" role="alert">{error}</div>}
       {receipt && <section className="portal-panel pickup-receipt" role="status">
         <h2>Заказ оформлен</h2>
+        <p>Тестовая оплата подтверждена. Деньги не списывались.</p>
         <p>Покажите партнёру код получения каждой позиции.</p>
         {receipt.map(item => <div className="pickup-receipt-item" key={item.id}>
           <div><strong>№{item.id} · {item.title}</strong><p>{item.venue} · {item.quantity} шт. · {item.pickup}</p>{item.contactPhone && <p>Телефон заведения: <a href={'tel:' + item.contactPhone.replace(/[^\d+]/g, '')}>{item.contactPhone}</a></p>}</div>
@@ -123,20 +145,28 @@ export default function CartPage() {
           </article>)}
           <div className="cart-total"><strong>Итого</strong><strong>{money(total)}</strong></div>
         </section>
-        {accountReady && account?.role !== 'CUSTOMER' && <section className="portal-panel">
-          {account ? <p>Оформить заказ можно из аккаунта покупателя. Выйдите из текущего аккаунта или войдите как покупатель.</p> : <form onSubmit={submit}>
-            <h2>Контакты для заказа</h2>
-            <label>Имя<input name="customer" required minLength={2} maxLength={100}/></label>
-            <label>Телефон<input name="phone" type="tel" required minLength={7} maxLength={30} autoComplete="tel"/></label>
-            <label className="checkbox consent-check"><input name="consent" type="checkbox" required/> Согласен на обработку персональных данных согласно <a href="/personal-data-policy.docx" target="_blank" rel="noopener noreferrer">Политике</a>.</label>
-            <button className="primary" disabled={busy || items.some(item => !item.offer)}>{busy ? 'Оформляем…' : `Заказать всё · ${money(total)}`}</button>
-          </form>}</section>}
-        {accountReady && account?.role === 'CUSTOMER' && <section className="portal-panel"><form onSubmit={submit}>
+        {accountReady && !account && <section className="portal-panel checkout-gate">
+          <h2>Войдите или создайте аккаунт</h2>
+          <p>Оформление заказа доступно покупателям с аккаунтом. Корзина сохранится, пока вы регистрируетесь или входите.</p>
+          <div className="controls"><a className="primary" href="/login?register=1&next=%2Fcart">Зарегистрироваться</a><a className="secondary" href="/login?next=%2Fcart">У меня уже есть аккаунт</a></div>
+        </section>}
+        {accountReady && account && account.role !== 'CUSTOMER' && <section className="portal-panel checkout-gate">
+          <h2>Войдите как покупатель</h2>
+          <p>Заказать боксы можно из аккаунта покупателя. Текущий аккаунт заведения или администратора для покупки не подходит.</p>
+          <div className="controls"><button type="button" className="primary" disabled={busy} onClick={() => void switchToCustomer()}>Выйти и создать аккаунт покупателя</button></div>
+        </section>}
+        {accountReady && account?.role === 'CUSTOMER' && !paymentStep && <section className="portal-panel"><form onSubmit={submit}>
           <h2>Подтверждение заказа</h2>
-          {account.phone ? <p>Телефон из аккаунта: {account.phone}</p> : <label>Телефон для связи<input name="phone" type="tel" required minLength={7} maxLength={30} autoComplete="tel"/></label>}
+          {account.phone ? <p>Телефон для связи: {account.phone}</p> : <label>Телефон для связи<input name="phone" type="tel" required minLength={7} maxLength={30} autoComplete="tel"/></label>}
           <label className="checkbox consent-check"><input name="consent" type="checkbox" required/> Согласен на обработку персональных данных согласно <a href="/personal-data-policy.docx" target="_blank" rel="noopener noreferrer">Политике</a>.</label>
-          <button className="primary" disabled={busy || items.some(item => !item.offer)}>{busy ? 'Оформляем…' : `Заказать всё · ${money(total)}`}</button>
+          <button className="primary checkout-submit" disabled={busy || items.some(item => !item.offer)}>Перейти к оплате · {money(total)}</button>
         </form></section>}
+        {accountReady && account?.role === 'CUSTOMER' && paymentStep && <section className="portal-panel mock-payment">
+          <h2>Оплата заказа</h2>
+          <p className="payment-notice">Тестовый экран оплаты. Деньги не списываются.</p>
+          <div className="payment-summary"><span>К оплате</span><strong>{money(total)}</strong></div>
+          <div className="controls"><button type="button" className="primary checkout-submit" disabled={busy || items.some(item => !item.offer)} onClick={() => void completePayment()}>{busy ? 'Обрабатываем заказ…' : 'Подтвердить тестовую оплату'}</button><button type="button" className="secondary" disabled={busy} onClick={() => setPaymentStep(false)}>Назад к заказу</button></div>
+        </section>}
       </>}
     </main>
     <MobileNav active="catalog" accountLink={accountLink}/>

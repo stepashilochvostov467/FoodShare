@@ -85,6 +85,7 @@ export default function Portal({ role }: { role: Role }) {
   const [edit, setEdit] = useState<Offer | 'new' | null>(null);
   const [copySource, setCopySource] = useState<Offer | null>(null);
   const [orderTab, setOrderTab] = useState<"active" | "history">("active");
+  const [reviewFilter, setReviewFilter] = useState<'all' | 'pending'>('all');
   const [moderation, setModeration] = useState<{ kind: 'offer' | 'venue'; id: number } | null>(null);
   const [pickupCodes, setPickupCodes] = useState<Record<number, string>>({});
 
@@ -167,6 +168,14 @@ export default function Portal({ role }: { role: Role }) {
   const visibleOrders = (data?.bookings ?? []).filter(order => role !== "CUSTOMER" || (orderTab === "history") === ["COLLECTED", "CANCELLED"].includes(order.status));
   const selectedOffer = edit === 'new' ? copySource : edit;
   const editingOffer = edit !== null && edit !== 'new';
+  const pendingVenues = data?.venues?.filter(venue => !venue.approved && !venue.moderationReason) ?? [];
+  const pendingOffers = data?.offers?.filter(offer => offer.status === 'PENDING_REVIEW') ?? [];
+  const sortedVenues = [...(data?.venues ?? [])]
+    .filter(venue => reviewFilter === 'all' || (!venue.approved && !venue.moderationReason))
+    .sort((a, b) => Number(!b.approved && !b.moderationReason) - Number(!a.approved && !a.moderationReason));
+  const sortedOffers = [...(data?.offers ?? [])]
+    .filter(offer => reviewFilter === 'all' || offer.status === 'PENDING_REVIEW')
+    .sort((a, b) => Number(b.status === 'PENDING_REVIEW') - Number(a.status === 'PENDING_REVIEW'));
   const showLogin = ready && !user;
 
   return <><SiteHeader active={role === 'PARTNER' ? 'partner' : undefined} signedIn={!!user} accountLink={user ? links[user.role] : "/login"}/>
@@ -233,7 +242,7 @@ export default function Portal({ role }: { role: Role }) {
               {data.venue?.approved && offer.status === 'PAUSED' && <button className="secondary" disabled={pending} onClick={() => change({ action: 'resume', id: offer.id }, 'Бокс снова в каталоге')}>Вернуть в каталог</button>}
               {offer.status === 'ACTIVE' && <button className="secondary" disabled={pending} onClick={() => change({ action: 'pause', id: offer.id })}>Пауза</button>}
               {['ACTIVE', 'PAUSED'].includes(offer.status) && <form className="inline-form" onSubmit={event => change({ ...formValues(event), action: 'stock', id: offer.id })}>
-                <label>Изменить остаток<input name="delta" type="number" required placeholder="+2 или −1" min="-1000" max="1000"/></label>
+                <label>Изменение остатка, шт.<input name="delta" type="number" required min="-1000" max="1000" aria-describedby={`stock-help-${offer.id}`}/><small className="field-help" id={`stock-help-${offer.id}`}>Положительное число добавляет боксы, отрицательное уменьшает.</small></label>
                 <button className="secondary" disabled={pending}>Применить</button>
               </form>}
             </div>
@@ -259,16 +268,25 @@ export default function Portal({ role }: { role: Role }) {
           <p><a className="catalog-link" href="/catalog?map=1">Открыть карту в каталоге</a></p>
         </Group>
         <div className="portal-columns portal-stats"><Group title="Аккаунты"><strong className="metric">{data.users?.length}</strong></Group><Group title="Заказы"><strong className="metric">{data.bookings.length}</strong></Group><Group title="Выдано боксов"><strong className="metric">{completed.reduce((sum, order) => sum + order.quantity, 0)}</strong></Group></div>
-        <Group title="Заведения">{!data.venues?.length && <p>Заявок пока нет.</p>}{data.venues?.map(venue => <div className="record moderation-record" key={venue.id}>
-          <div><strong>{venue.name}</strong><p>{venue.address} · {venue.owner?.email} · {venue.approved ? 'Одобрено' : 'Не одобрено'}</p><p>{venue.description}</p>{venue.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {venue.moderationReason}</p>}</div>
+        <section className="portal-panel review-queue" aria-label="Очередь проверки">
+          <div><h2>Очередь проверки</h2><p>{pendingVenues.length} заведений и {pendingOffers.length} предложений ждут вашего решения.</p></div>
+          <div className="controls review-filter" role="group" aria-label="Фильтр модерации">
+            <button type="button" className={reviewFilter === 'pending' ? 'primary' : 'secondary'} aria-pressed={reviewFilter === 'pending'} onClick={() => setReviewFilter('pending')}>Требуют проверки · {pendingVenues.length + pendingOffers.length}</button>
+            <button type="button" className={reviewFilter === 'all' ? 'primary' : 'secondary'} aria-pressed={reviewFilter === 'all'} onClick={() => setReviewFilter('all')}>Все записи</button>
+          </div>
+        </section>
+        <Group title={`Заведения · ждут проверки: ${pendingVenues.length}`}>{!sortedVenues.length && <p>{reviewFilter === 'pending' ? 'Нет заведений на проверке.' : 'Заявок пока нет.'}</p>}{sortedVenues.map(venue => {
+          const needsReview = !venue.approved && !venue.moderationReason;
+          return <div className={'record moderation-record' + (needsReview ? ' needs-review' : '')} key={venue.id}>
+          <div><strong>{venue.name}</strong>{needsReview && <span className="review-badge">Требует проверки</span>}<p>{venue.address} · {venue.owner?.email} · {venue.approved ? 'Одобрено' : 'Не одобрено'}</p><p>{venue.description}</p>{venue.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {venue.moderationReason}</p>}</div>
           <div className="controls">{venue.approved ? <button className="secondary" disabled={pending} onClick={() => setModeration({ kind: 'venue', id: venue.id })}>Снять одобрение</button> : <><button className="secondary" disabled={pending} onClick={() => change({ action: 'venueApproval', id: venue.id, enabled: true }, 'Заведение одобрено')}>Одобрить</button><button className="secondary" disabled={pending} onClick={() => setModeration({ kind: 'venue', id: venue.id })}>Отказать с причиной</button></>}</div>
           {moderation?.kind === 'venue' && moderation.id === venue.id && <form className="moderation-form" onSubmit={submitModeration}>
             <label>Причина снятия одобрения<textarea name="reason" required minLength={5} maxLength={600} rows={3}/></label>
             <div className="controls"><button className="primary" disabled={pending}>Снять одобрение и отправить</button><button type="button" className="secondary" onClick={() => setModeration(null)}>Отмена</button></div>
           </form>}
-        </div>)}</Group>
-        <Group title="Предложения">{data.offers?.map(offer => <div className="record" key={offer.id}>
-          <div><strong>{offer.title}</strong><p>{offer.venue} · {statuses[offer.status]} · {money(offer.price)}</p><p>{offer.description}</p>{offer.ingredients && <p>Состав: {offer.ingredients}. Аллергены: {offer.allergens}. Хранение: {offer.storage}.</p>}<OfferPhoto offer={offer}/>{offer.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {offer.moderationReason}</p>}</div>
+        </div>})}</Group>
+        <Group title={`Предложения · ждут проверки: ${pendingOffers.length}`}>{!sortedOffers.length && <p>{reviewFilter === 'pending' ? 'Нет предложений на проверке.' : 'Предложений пока нет.'}</p>}{sortedOffers.map(offer => <div className={'record moderation-record' + (offer.status === 'PENDING_REVIEW' ? ' needs-review' : '')} key={offer.id}>
+          <div><strong>{offer.title}</strong>{offer.status === 'PENDING_REVIEW' && <span className="review-badge">Требует проверки</span>}<p>{offer.venue} · {statuses[offer.status]} · {money(offer.price)}</p><p>{offer.description}</p>{offer.ingredients && <p>Состав: {offer.ingredients}. Аллергены: {offer.allergens}. Хранение: {offer.storage}.</p>}<OfferPhoto offer={offer}/>{offer.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {offer.moderationReason}</p>}</div>
           <div className="controls">{['REJECTED', 'PENDING_REVIEW'].includes(offer.status) && <button className="secondary" disabled={pending} onClick={() => change({ action: 'offerApproval', id: offer.id, enabled: true }, 'Предложение восстановлено')}>{offer.status === 'PENDING_REVIEW' ? 'Одобрить и опубликовать' : 'Разблокировать и опубликовать'}</button>}
             {offer.status !== 'REJECTED' && <button className="secondary" disabled={pending} onClick={() => setModeration({ kind: 'offer', id: offer.id })}>{offer.status === 'DRAFT' ? 'Отклонить с причиной' : 'Снять с публикации'}</button>}
             <button className="secondary" disabled={pending} onClick={() => {
@@ -287,7 +305,7 @@ export default function Portal({ role }: { role: Role }) {
         {role === "CUSTOMER" && <div className="order-tabs tabs" aria-label="Список заказов"><button className={orderTab === "active" ? "active" : ""} onClick={() => setOrderTab("active")}>Активные</button><button className={orderTab === "history" ? "active" : ""} onClick={() => setOrderTab("history")}>История</button></div>}
         {!visibleOrders.length && <p>В этом списке пока нет заказов.</p>}
         {visibleOrders.map(order => <div className="record" key={order.id}>
-          <div><strong>№{order.id} · {order.offer.title}</strong><p>{statuses[order.status]} · {order.quantity} шт. · {money((order.price ?? order.offer.price) * order.quantity)} · оплата при получении</p>
+          <div><strong>№{order.id} · {order.offer.title}</strong><p>{statuses[order.status]} · {order.quantity} шт. · {money((order.price ?? order.offer.price) * order.quantity)} · тестовая оплата</p>
           <p>{order.offer.pickup} · {order.offer.address}</p>
           {role === 'CUSTOMER' && order.offer.place?.owner?.phone && <p>Телефон заведения: <a href={'tel:' + order.offer.place.owner.phone.replace(/[^\d+]/g, '')}>{order.offer.place.owner.phone}</a></p>}
           {role === 'PARTNER' && <p>Покупатель: {order.customer} · {order.phone && <a href={'tel:' + order.phone.replace(/[^\d+]/g, '')}>Позвонить: {order.phone}</a>}</p>}
