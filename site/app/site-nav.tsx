@@ -6,7 +6,7 @@ type Active = 'home' | 'catalog' | 'orders' | 'venues' | 'profile';
 export function SiteHeader({ active, accountLink = '/login', signedIn = false, role = 'CUSTOMER' }: {
   active?: Active; accountLink?: string; signedIn?: boolean; role?: Role;
 }) {
-  const ordersHref = role === 'PARTNER' ? '/partner#orders' : role === 'ADMIN' ? '/admin#orders' : '/customer#orders';
+  const ordersHref = role === 'PARTNER' ? '/partner#orders' : role === 'ADMIN' ? '/admin#orders' : '/orders';
   const ordersLabel = role === 'PARTNER' ? 'Заказы партнёра' : role === 'ADMIN' ? 'Заказы' : 'Мои заказы';
   return <header className="site-header"><div className="nav wrap">
     <a className="brand" href="/"><span className="brand-mark" aria-hidden="true"/>FoodShare</a>
@@ -23,7 +23,7 @@ export function SiteHeader({ active, accountLink = '/login', signedIn = false, r
 export function MobileNav({ active, role = 'CUSTOMER' }: {
   active?: Active; role?: Role;
 }) {
-  const ordersHref = role === 'PARTNER' ? '/partner#orders' : role === 'ADMIN' ? '/admin#orders' : '/customer#orders';
+  const ordersHref = role === 'PARTNER' ? '/partner#orders' : role === 'ADMIN' ? '/admin#orders' : '/orders';
   return <nav className="mobile-nav" aria-label="Основная навигация">
     <a href="/" aria-current={active === 'home' ? 'page' : undefined}><House size={19}/>Главная</a>
     <a href="/catalog" aria-current={active === 'catalog' ? 'page' : undefined}><Search size={19}/>Каталог</a>

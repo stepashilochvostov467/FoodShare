@@ -6,7 +6,7 @@ import { getSearchedAddress, searchKirovAddress } from '../../../lib/venue-addre
 import { getYandexMapsKey, saveYandexMapsKey } from '../../../lib/map-settings';
 import { currentUser, userFields } from '../../../lib/auth';
 import { availableOffers, offerData, offerDetails } from '../../../lib/offers';
-import { digest } from '../../../lib/credentials.mjs';
+import { digest, verifyPassword } from '../../../lib/credentials.mjs';
 import { body, fail, field, integer, InputError } from '../../../lib/request';
 
 const bookingOffer = {
@@ -94,7 +94,30 @@ export async function POST(req: Request) {
   try {
     const data = await body(req);
     const user = await signedIn();
-    if (data.action === 'accountPhone' && (user.role === 'CUSTOMER' || user.role === 'PARTNER')) {
+    if (data.action === 'customerProfile' && user.role === 'CUSTOMER') {
+      const name = field(data.name, 'имя');
+      const email = field(data.email, 'электронная почта', 150).toLowerCase();
+      const phone = field(data.phone, 'телефон', 30, 7);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new InputError('Проверьте адрес почты');
+      if (!/^[+\d\s().-]+$/.test(phone) || phone.replace(/\D/g, '').length < 7) throw new InputError('Проверьте номер телефона');
+      if (email !== user.email) {
+        const account = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { password: true } });
+        if (typeof data.currentPassword !== 'string' || data.currentPassword.length > 128 || !verifyPassword(data.currentPassword, account.password)) {
+          throw new InputError('Для смены почты введите текущий пароль', 403);
+        }
+      }
+      try {
+        await db.user.update({
+          where: { id: user.id },
+          data: { name, phone, ...(email !== user.email ? { email } : {}) },
+        });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          throw new InputError('Этот адрес уже занят', 409);
+        }
+        throw error;
+      }
+    } else if (data.action === 'accountPhone' && (user.role === 'CUSTOMER' || user.role === 'PARTNER')) {
       const phone = field(data.phone, 'телефон', 30, 7);
       if (!/^[+\d\s().-]+$/.test(phone) || phone.replace(/\D/g, '').length < 7) throw new InputError('Проверьте номер телефона');
       await db.user.update({ where: { id: user.id }, data: { phone } });

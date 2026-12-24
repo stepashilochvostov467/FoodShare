@@ -7,7 +7,8 @@ export const metadata = { title: 'Вход — FoodShare' };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ register?: string; next?: string; role?: string }> }) {
   const user = await currentUser();
-  if (user) redirect(cabinetPath[user.role]);
   const params = await searchParams;
-  return <LoginForm initialRegister={params.register === '1'} initialRole={params.role === 'PARTNER' ? 'PARTNER' : 'CUSTOMER'} nextPath={params.next === '/cart' ? '/cart' : undefined}/>;
+  const nextPath = params.next === '/cart' || params.next === '/orders' ? params.next : undefined;
+  if (user) redirect(user.role === 'CUSTOMER' && nextPath ? nextPath : cabinetPath[user.role]);
+  return <LoginForm initialRegister={params.register === '1'} initialRole={params.role === 'PARTNER' ? 'PARTNER' : 'CUSTOMER'} nextPath={nextPath}/>;
 }

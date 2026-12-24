@@ -120,7 +120,7 @@ export default function CartPage() {
           <strong>{money(item.price * item.quantity)}</strong>
         </div>)}
         <div className="controls pickup-receipt-actions">
-          {account?.role === 'CUSTOMER' && <a className="secondary" href="/customer#orders">Мои заказы</a>}
+          {account?.role === 'CUSTOMER' && <a className="secondary" href="/orders">Мои заказы</a>}
           <a className="secondary" href="/catalog">Вернуться в каталог</a>
         </div>
       </section>}

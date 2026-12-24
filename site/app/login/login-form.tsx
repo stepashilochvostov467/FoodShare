@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { MobileNav, SiteHeader } from '../site-nav';
 import { cabinetPath } from '../../lib/cabinet-path';
 
-export default function LoginForm({ initialRegister = false, initialRole = 'CUSTOMER', nextPath }: { initialRegister?: boolean; initialRole?: 'CUSTOMER' | 'PARTNER'; nextPath?: string }) {
+export default function LoginForm({ initialRegister = false, initialRole = 'CUSTOMER', nextPath }: { initialRegister?: boolean; initialRole?: 'CUSTOMER' | 'PARTNER'; nextPath?: '/cart' | '/orders' }) {
   const [register, setRegister] = useState(initialRegister);
   const [accountRole, setAccountRole] = useState<'CUSTOMER' | 'PARTNER'>(initialRole);
   const [pending, setPending] = useState(false);
@@ -23,7 +23,7 @@ export default function LoginForm({ initialRegister = false, initialRole = 'CUST
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? 'Не удалось войти');
-      const destination = nextPath === '/cart' && result.role === 'CUSTOMER' ? '/cart' : cabinetPath[result.role as keyof typeof cabinetPath];
+      const destination = nextPath && result.role === 'CUSTOMER' ? nextPath : cabinetPath[result.role as keyof typeof cabinetPath];
       window.location.replace(destination);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Не удалось подключиться к серверу');

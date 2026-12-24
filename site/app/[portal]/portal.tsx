@@ -76,7 +76,8 @@ function OfferPhoto({ offer }: { offer: Offer }) {
   return <img className="moderation-photo" src={offer.photo} alt={offer.title} onError={() => setFailed(true)}/>;
 }
 
-export default function Portal({ role }: { role: Role }) {
+export default function Portal({ role, customerPage = 'profile' }: { role: Role; customerPage?: 'profile' | 'orders' }) {
+  const isCustomerOrders = role === 'CUSTOMER' && customerPage === 'orders';
   const [user, setUser] = useState<User | null>(null);
   const [data, setData] = useState<Data | null>(null);
   const [ready, setReady] = useState(false);
@@ -90,6 +91,7 @@ export default function Portal({ role }: { role: Role }) {
   const [reviewFilter, setReviewFilter] = useState<'all' | 'pending'>('all');
   const [moderation, setModeration] = useState<{ kind: 'offer' | 'venue'; id: number } | null>(null);
   const [pickupCodes, setPickupCodes] = useState<Record<number, string>>({});
+  const [draftEmail, setDraftEmail] = useState('');
 
   async function load() {
     const next = await api('/api/session') as User | null;
@@ -102,6 +104,12 @@ export default function Portal({ role }: { role: Role }) {
   }, [role]);
 
   useEffect(() => {
+    if (role === 'CUSTOMER' && customerPage === 'profile' && window.location.hash === '#orders') {
+      window.location.replace('/orders');
+    }
+  }, [role, customerPage]);
+
+  useEffect(() => {
     if (role !== 'PARTNER') return;
     const syncTab = () => setPartnerTab(window.location.hash === '#orders' ? 'orders' : 'workspace');
     syncTab();
@@ -109,7 +117,7 @@ export default function Portal({ role }: { role: Role }) {
     return () => window.removeEventListener('hashchange', syncTab);
   }, [role]);
 
-  const hasActiveCustomerOrders = role === 'CUSTOMER' && data?.bookings.some(order => order.status !== 'COLLECTED' && order.status !== 'CANCELLED');
+  const hasActiveCustomerOrders = isCustomerOrders && data?.bookings.some(order => order.status !== 'COLLECTED' && order.status !== 'CANCELLED');
 
   useEffect(() => {
     if (!hasActiveCustomerOrders || pending) return;
@@ -215,12 +223,13 @@ export default function Portal({ role }: { role: Role }) {
     .sort((a, b) => Number(b.status === 'PENDING_REVIEW') - Number(a.status === 'PENDING_REVIEW'));
   const showLogin = ready && !user;
 
-  const activeSection = role === 'PARTNER' ? partnerTab === 'orders' ? 'orders' : 'profile' : role === 'CUSTOMER' || role === 'ADMIN' ? 'orders' : undefined;
+  const activeSection = role === 'ADMIN' || isCustomerOrders || (role === 'PARTNER' && partnerTab === 'orders') ? 'orders' : 'profile';
+  const heading = role === 'ADMIN' ? 'Панель администратора' : role === 'PARTNER' ? 'Кабинет партнёра' : isCustomerOrders ? 'Мои заказы' : 'Мой аккаунт';
   return <><SiteHeader active={activeSection} signedIn={!!user} accountLink={user ? links[user.role] : "/login"} role={role}/>
     <main className="wrap portal">
-      <div className="portal-heading"><div><h1>{role === 'ADMIN' ? 'Панель администратора' : 'Кабинет ' + (role === 'CUSTOMER' ? 'покупателя' : 'партнёра')}</h1>
-        {user && <p>{user.name} · {user.email}</p>}</div>
-        {user && <button className="secondary" disabled={pending} onClick={() => run(async () => {
+      <div className="portal-heading"><div><h1>{heading}</h1>
+        {user && role !== 'CUSTOMER' && <p>{user.name} · {user.email}</p>}</div>
+        {user && !isCustomerOrders && <button className="secondary" disabled={pending} onClick={() => run(async () => {
           await api('/api/session', { action: 'logout' });
           window.location.replace('/login');
         })}><LogOut size={17}/> Выйти</button>}
@@ -238,9 +247,21 @@ export default function Portal({ role }: { role: Role }) {
 
 
 
-      {data && role === 'CUSTOMER' && <><div className="portal-columns portal-stats"><Group title="Спасённые боксы"><strong className="metric">{completed.reduce((sum, order) => sum + order.quantity, 0)}</strong></Group><Group title="Экономия"><strong className="metric">{money(completed.reduce((sum, order) => sum + ((order.oldPrice ?? order.offer.oldPrice) - (order.price ?? order.offer.price)) * order.quantity, 0))}</strong></Group></div>
-        <Group title="Телефон для бронирований"><p>Номер подставляется при заказе и передаётся заведению, чтобы с вами могли связаться.</p><form onSubmit={event => change({ ...formValues(event), action: 'accountPhone' }, 'Телефон сохранён')}><label>Телефон<input name="phone" type="tel" required minLength={7} maxLength={30} defaultValue={data.user.phone ?? ''}/></label><button className="primary" disabled={pending}>Сохранить телефон</button></form></Group>
-        <Group title="Избранное">{!data.favorites?.length && <p>Сохраняйте боксы в каталоге.</p>}{data.favorites?.map(offer => <div className="record" key={offer.id}><a href={'/catalog#box-' + offer.id}>{offer.title}</a><button className="secondary" disabled={pending} onClick={() => change({ action: 'favorite', id: offer.id, enabled: false })}>Убрать</button></div>)}</Group>
+      {data && role === 'CUSTOMER' && !isCustomerOrders && <>
+        <div className="portal-columns portal-stats customer-stats">
+          <Group title="Экономия по полученным заказам"><strong className="metric">{money(completed.reduce((sum, order) => sum + ((order.oldPrice ?? order.offer.oldPrice) - (order.price ?? order.offer.price)) * order.quantity, 0))}</strong></Group>
+          <Group title="Спасённые боксы"><strong className="metric">{completed.reduce((sum, order) => sum + order.quantity, 0)}</strong></Group>
+          <Group title="Полученные заказы"><strong className="metric">{completed.length}</strong></Group>
+        </div>
+        <Group title="Мои данные">
+          <form className="customer-profile-form" key={data.user.email} onSubmit={event => change({ ...formValues(event), action: 'customerProfile' }, 'Данные сохранены')}>
+            <label>Имя<input name="name" required maxLength={160} autoComplete="name" defaultValue={data.user.name}/></label>
+            <label>Почта для входа<input name="email" type="email" required maxLength={150} autoComplete="email" defaultValue={data.user.email} onChange={event => setDraftEmail(event.currentTarget.value.trim().toLowerCase())}/></label>
+            <label>Телефон для заказов<input name="phone" type="tel" required minLength={7} maxLength={30} autoComplete="tel" defaultValue={data.user.phone ?? ''}/></label>
+            {draftEmail && draftEmail !== data.user.email && <label>Текущий пароль для смены почты<input name="currentPassword" type="password" required maxLength={128} autoComplete="current-password"/></label>}
+            <div className="controls"><button className="primary" disabled={pending}>Сохранить данные</button></div>
+          </form>
+        </Group>
       </>}
 
       {data && role === 'PARTNER' && partnerTab === 'workspace' && <>
@@ -321,7 +342,7 @@ export default function Portal({ role }: { role: Role }) {
         <Group title={`Заведения · ждут проверки: ${pendingVenues.length}`}>{!sortedVenues.length && <p>{reviewFilter === 'pending' ? 'Нет заведений на проверке.' : 'Заявок пока нет.'}</p>}{sortedVenues.map(venue => {
           const needsReview = !venue.approved && !venue.moderationReason;
           return <div className={'record moderation-record' + (needsReview ? ' needs-review' : '')} key={venue.id}>
-          <div><strong>{venue.name}</strong>{needsReview && <span className="review-badge">Требует проверки</span>}<p>{venue.address} · {venue.owner?.email} · {venue.approved ? 'Одобрено' : 'Не одобрено'}</p><p>{venue.description}</p>{venue.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {venue.moderationReason}</p>}</div>
+          <div><div className="moderation-heading"><strong>{venue.name}</strong>{needsReview && <span className="review-badge">Требует проверки</span>}</div><p>{venue.address} · {venue.owner?.email} · {venue.approved ? 'Одобрено' : 'Не одобрено'}</p><p>{venue.description}</p>{venue.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {venue.moderationReason}</p>}</div>
           <div className="controls">{venue.approved ? <button className="secondary" disabled={pending} onClick={() => setModeration({ kind: 'venue', id: venue.id })}>Снять одобрение</button> : <><button className="secondary" disabled={pending} onClick={() => change({ action: 'venueApproval', id: venue.id, enabled: true }, 'Заведение одобрено')}>Одобрить</button><button className="secondary" disabled={pending} onClick={() => setModeration({ kind: 'venue', id: venue.id })}>Отказать с причиной</button></>}</div>
           {moderation?.kind === 'venue' && moderation.id === venue.id && <form className="moderation-form" onSubmit={submitModeration}>
             <label>Причина снятия одобрения<textarea name="reason" required minLength={5} maxLength={600} rows={3}/></label>
@@ -329,7 +350,18 @@ export default function Portal({ role }: { role: Role }) {
           </form>}
         </div>})}</Group>
         <Group title={`Предложения · ждут проверки: ${pendingOffers.length}`}>{!sortedOffers.length && <p>{reviewFilter === 'pending' ? 'Нет предложений на проверке.' : 'Предложений пока нет.'}</p>}{sortedOffers.map(offer => <div className={'record moderation-record' + (offer.status === 'PENDING_REVIEW' ? ' needs-review' : '')} key={offer.id}>
-          <div><strong>{offer.title}</strong>{offer.status === 'PENDING_REVIEW' && <span className="review-badge">Требует проверки</span>}<p>{offer.venue} · {statuses[offer.status]} · {money(offer.price)}</p><p>{offer.description}</p>{offer.ingredients && <p>Состав: {offer.ingredients}. Аллергены: {offer.allergens}. Хранение: {offer.storage}.</p>}<OfferPhoto offer={offer}/>{offer.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {offer.moderationReason}</p>}</div>
+          <div>
+            <div className="moderation-heading"><strong>{offer.title}</strong>{offer.status === 'PENDING_REVIEW' && <span className="review-badge">Требует проверки</span>}</div>
+            <p>{offer.venue} · {statuses[offer.status]} · {money(offer.price)}</p>
+            <p>{offer.description}</p>
+            {(offer.ingredients || offer.allergens || offer.storage) && <dl className="box-facts">
+              {offer.ingredients && <><dt>Состав</dt><dd>{offer.ingredients}</dd></>}
+              {offer.allergens && <><dt>Аллергены</dt><dd>{offer.allergens}</dd></>}
+              {offer.storage && <><dt>Хранение</dt><dd>{offer.storage}</dd></>}
+            </dl>}
+            <OfferPhoto offer={offer}/>
+            {offer.moderationReason && <p className="moderation-reason"><strong>Причина:</strong> {offer.moderationReason}</p>}
+          </div>
           <div className="controls">{['REJECTED', 'PENDING_REVIEW'].includes(offer.status) && <button className="secondary" disabled={pending} onClick={() => change({ action: 'offerApproval', id: offer.id, enabled: true }, 'Предложение восстановлено')}>{offer.status === 'PENDING_REVIEW' ? 'Одобрить и опубликовать' : 'Разблокировать и опубликовать'}</button>}
             {offer.status !== 'REJECTED' && <button className="secondary" disabled={pending} onClick={() => setModeration({ kind: 'offer', id: offer.id })}>{offer.status === 'DRAFT' ? 'Отклонить с причиной' : 'Снять с публикации'}</button>}
             <button className="secondary" disabled={pending} onClick={() => {
@@ -344,7 +376,7 @@ export default function Portal({ role }: { role: Role }) {
         <Group title="Пользователи">{data.users?.map(account => <div className="record" key={account.id}><div><strong>{account.name}</strong><p>{account.email} · {roles[account.role]} · {account.enabled ? 'Активен' : 'Заблокирован'}</p></div>{account.id !== data.user.id && <button className="secondary" disabled={pending} onClick={() => change({ action: 'userEnabled', id: account.id, enabled: !account.enabled })}>{account.enabled ? 'Заблокировать' : 'Разблокировать'}</button>}</div>)}</Group>
       </>}
 
-      {data && (role !== 'PARTNER' || partnerTab === 'orders') && <div id="orders"><Group title={role === 'PARTNER' ? 'Заказы покупателей' : 'Заказы'}><button className="secondary" disabled={pending} onClick={() => run(load)}>Обновить</button>
+      {data && (isCustomerOrders || role === 'ADMIN' || (role === 'PARTNER' && partnerTab === 'orders')) && <div id="orders"><Group title={role === 'PARTNER' ? 'Заказы покупателей' : 'Заказы'}><button className="secondary" disabled={pending} onClick={() => run(load)}>Обновить</button>
         {role === "CUSTOMER" && <div className="order-tabs tabs" aria-label="Список заказов"><button className={orderTab === "active" ? "active" : ""} onClick={() => setOrderTab("active")}>Активные</button><button className={orderTab === "history" ? "active" : ""} onClick={() => setOrderTab("history")}>История</button></div>}
         {!visibleOrders.length && <p>В этом списке пока нет заказов.</p>}
         {visibleOrders.map(order => <div className="record" key={order.id}>
@@ -368,6 +400,13 @@ export default function Portal({ role }: { role: Role }) {
               <button className="secondary" disabled={pending}>Проверить и выдать</button>
             </form>}</div>}
         </div>)}</Group></div>}
+      {data && isCustomerOrders && <Group title="Избранное">
+        {!data.favorites?.length && <p>Сохраните понравившиеся боксы в <a className="catalog-link" href="/catalog">каталоге</a>.</p>}
+        {data.favorites?.map(offer => <div className="record" key={offer.id}>
+          <a href={'/catalog#box-' + offer.id}>{offer.title}</a>
+          <button className="secondary" disabled={pending} onClick={() => change({ action: 'favorite', id: offer.id, enabled: false })}>Убрать из избранного</button>
+        </div>)}
+      </Group>}
     </main><MobileNav active={activeSection} role={role}/></>;
 }
 
