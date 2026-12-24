@@ -3,6 +3,7 @@ import { currentUser } from '../../lib/auth';
 import { db } from '../../lib/db';
 import { cabinetPath } from '../../lib/cabinet-path';
 import { MobileNav, SiteHeader } from '../site-nav';
+import PartnerSignup from './partner-signup';
 
 export const metadata = { title: 'Для заведений — FoodShare' };
 
@@ -22,7 +23,9 @@ export default async function ForVenuesPage() {
           <h1>Пусть хорошие продукты найдут <em>своих людей</em></h1>
           <p>Помогаем кафе, пекарням и магазинам продать продукты, которые не успели разобрать за день. Вы публикуете набор, покупатель бронирует его и забирает в удобное время.</p>
           <div className="venues-hero-actions">
-            <a className="primary" href={user?.role === 'PARTNER' ? '/partner' : '/login?register=1&role=PARTNER'}>{user?.role === 'PARTNER' ? 'Открыть кабинет партнёра' : 'Стать партнёром'}<ArrowRight size={17}/></a>
+            {user?.role === 'PARTNER'
+              ? <a className="primary" href="/partner">Открыть кабинет партнёра<ArrowRight size={17}/></a>
+              : <PartnerSignup label="Стать партнёром" signedIn={!!user}/>}
             <span>Регистрация и публикация предложений бесплатны</span>
           </div>
         </div>
@@ -56,7 +59,9 @@ export default async function ForVenuesPage() {
       <section className="venues-bottom-cta">
         <span className="venues-cta-mark"><BadgeCheck size={25}/></span>
         <div><h2>Готовы попробовать?</h2><p>Создайте профиль заведения — команда FoodShare проверит его перед публикацией.</p></div>
-        <a className="primary" href={user?.role === 'PARTNER' ? '/partner' : '/login?register=1&role=PARTNER'}>{user?.role === 'PARTNER' ? 'В кабинет' : 'Подключить заведение'}<ArrowRight size={17}/></a>
+        {user?.role === 'PARTNER'
+          ? <a className="primary" href="/partner">В кабинет<ArrowRight size={17}/></a>
+          : <PartnerSignup label="Подключить заведение" signedIn={!!user}/>}
       </section>
       <div className="venues-footnote"><Clock3 size={15}/> Оплата и комиссии на сайте пока не подключены. Бронирование и выдача доступны через кабинет партнёра.</div>
     </main>

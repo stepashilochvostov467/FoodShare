@@ -123,6 +123,13 @@ html { scroll-padding-top: 20px; }
 .venues-bottom-cta > div { flex: 1; min-width: 0; }
 .venues-bottom-cta h2 { margin: 0 0 5px; font-size: 23px; }
 .venues-bottom-cta p { margin: 0; font-size: 13px; }
+.partner-signup-dialog { width: min(520px, calc(100% - 32px)); padding: clamp(18px, 5vw, 28px); border: 1px solid #dce9df; border-radius: 18px; color: var(--ink); }
+.partner-signup-dialog::backdrop { background: #14291f99; }
+.partner-signup-dialog > h2 { margin: 0 0 8px; font-size: 24px; }
+.partner-signup-dialog > p { margin: 0; font-size: 15px; }
+.partner-signup-dialog > .notice { margin-top: 16px; }
+.partner-signup-actions { margin-top: 20px; }
+.partner-signup-actions button { min-height: 44px; padding: 10px 14px; justify-content: center; }
 .venues-footnote { display: flex; align-items: center; gap: 8px; margin: 18px 4px 0; color: #718078; font-size: 12px; }
 @media (max-width: 700px) {
   .site-header .nav { gap: 8px; }
@@ -155,7 +162,7 @@ html { scroll-padding-top: 20px; }
   .venues-step-grid { grid-template-columns: minmax(0, 1fr); }
   .venues-bottom-cta { align-items: flex-start; flex-wrap: wrap; margin-top: 48px; }
   .venues-bottom-cta > div { flex-basis: calc(100% - 65px); }
-  .venues-bottom-cta > a { width: 100%; }
+  .venues-bottom-cta > .primary { width: 100%; }
   .venues-footnote { align-items: flex-start; }
 }
 @media (max-width: 480px) {
@@ -168,6 +175,7 @@ html { scroll-padding-top: 20px; }
   .venues-benefit-grid { grid-template-columns: minmax(0, 1fr); }
   .venues-benefit-grid article { padding: 18px; }
   .venues-bottom-cta { padding: 18px; }
+  .partner-signup-actions button { width: 100%; }
   .portal .controls > button, .portal .controls > a, .cart-page .controls > button, .cart-page .controls > a { flex: 1 1 100%; width: 100%; }
   .review-filter { grid-template-columns: minmax(0, 1fr); }
   .checkout-submit { width: 100%; }
