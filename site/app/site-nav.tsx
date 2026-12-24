@@ -1,7 +1,7 @@
 import { ClipboardList, House, Search, UserRound } from 'lucide-react';
 
 type Role = 'CUSTOMER' | 'PARTNER' | 'ADMIN';
-type Active = 'home' | 'catalog' | 'orders' | 'venues' | 'profile' | 'partner';
+type Active = 'home' | 'catalog' | 'orders' | 'venues' | 'profile';
 
 export function SiteHeader({ active, accountLink = '/login', signedIn = false, role = 'CUSTOMER' }: {
   active?: Active; accountLink?: string; signedIn?: boolean; role?: Role;
@@ -14,9 +14,9 @@ export function SiteHeader({ active, accountLink = '/login', signedIn = false, r
       <a href="/" aria-current={active === 'home' ? 'page' : undefined}>Главная</a>
       <a href="/catalog" aria-current={active === 'catalog' ? 'page' : undefined}>Каталог</a>
       <a href={ordersHref} aria-current={active === 'orders' ? 'page' : undefined}>{ordersLabel}</a>
-      <a href="/for-venues" aria-current={active === 'venues' || active === 'partner' ? 'page' : undefined}>Для заведений</a>
+      <a href="/for-venues" aria-current={active === 'venues' ? 'page' : undefined}>Для заведений</a>
     </nav>
-    <a className="account-link" href={accountLink}><UserRound size={17}/><span>{signedIn ? 'Аккаунт' : 'Войти'}</span></a>
+    <a className="account-link" href={accountLink} aria-current={active === 'profile' ? 'page' : undefined}><UserRound size={17}/><span>{signedIn ? 'Аккаунт' : 'Войти'}</span></a>
   </div></header>;
 }
 

@@ -183,7 +183,7 @@ export default function Portal({ role }: { role: Role }) {
     .sort((a, b) => Number(b.status === 'PENDING_REVIEW') - Number(a.status === 'PENDING_REVIEW'));
   const showLogin = ready && !user;
 
-  const activeSection = role === 'PARTNER' ? partnerTab === 'orders' ? 'orders' : 'partner' : role === 'CUSTOMER' || role === 'ADMIN' ? 'orders' : undefined;
+  const activeSection = role === 'PARTNER' ? partnerTab === 'orders' ? 'orders' : 'profile' : role === 'CUSTOMER' || role === 'ADMIN' ? 'orders' : undefined;
   return <><SiteHeader active={activeSection} signedIn={!!user} accountLink={user ? links[user.role] : "/login"} role={role}/>
     <main className="wrap portal">
       <div className="portal-heading"><div><h1>{role === 'ADMIN' ? 'Панель администратора' : 'Кабинет ' + (role === 'CUSTOMER' ? 'покупателя' : 'партнёра')}</h1>

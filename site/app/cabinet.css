@@ -14,6 +14,7 @@ html { scroll-padding-top: 20px; }
 .site-header .nav nav a[aria-current="page"] { color: #15583d; }
 .site-header .nav nav a[aria-current="page"]::after { position: absolute; right: 0; bottom: -16px; left: 0; height: 3px; border-radius: 3px; background: #237b59; content: ""; }
 .account-link { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid #d5e6da; border-radius: 10px; background: #edf6ef; color: #15583d; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.account-link[aria-current="page"] { border-color: #9dc9a8; box-shadow: inset 0 -3px 0 #237b59; }
 .account-link svg { flex: 0 0 auto; }
 .portal-tabs { margin: 0 0 20px; padding: 5px; width: fit-content; max-width: 100%; border: 1px solid #e3eae5; border-radius: 12px; background: #f7faf7; }
 .portal-tabs button { display: inline-flex; align-items: center; gap: 8px; }
