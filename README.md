@@ -1,33 +1,37 @@
 # FoodShare
 
-FoodShare helps customers reserve surplus food boxes from local cafes, bakeries, and shops. The site includes customer, partner, and administrator accounts. Purchases require a customer account. The payment screen is a test stub and does not charge money.
+FoodShare помогает жителям Кирова бронировать со скидкой боксы с продуктами и готовой едой из кафе, пекарен и магазинов. Заказы забирают самостоятельно в заведении.
 
-The repository includes the Next.js site, PostgreSQL schema and migrations, database setup scripts, and starting records. Database structure changes are versioned in `site/prisma/migrations/`.
+- **Покупатель** выбирает боксы в каталоге, оформляет заказ после входа и видит его статус в кабинете. Код получения появляется после подтверждения заказа заведением.
+- **Партнёр** публикует предложения, управляет остатками, подтверждает заказы и проверяет код при выдаче. Цены можно указывать с копейками.
+- **Администратор** проверяет заявки заведений и модерирует предложения.
 
-## Run on Windows
+Оплата работает в учебном режиме без списания денег. [Политика обработки персональных данных в Word](site/public/personal-data-policy.docx)
 
-Requirements: Node.js, npm, and PostgreSQL 15 installed in `C:\Program Files\PostgreSQL\15`.
+## Запуск на Windows
 
-From the repository root, prepare the local database and administrator account:
+Понадобятся Node.js 22 или новее, npm и PostgreSQL 15. Скрипт ожидает PostgreSQL в `C:\Program Files\PostgreSQL\15`.
+
+Из корня репозитория запустите настройку базы:
 
 ```powershell
 .\setup-local.ps1
 ```
 
-Start the site:
+Скрипт подготовит `site/.env`, запустит локальный экземпляр PostgreSQL на `127.0.0.1:5433`, применит миграции и создаст администратора и стартовые записи. Данные для входа сохраняются в локальных файлах `*.local.txt`, которые исключены из Git.
+
+Затем запустите сайт:
 
 ```powershell
 Set-Location site
 npm run dev
 ```
 
-Open `http://localhost:3000`. To open the site from a phone on the same Wi-Fi network, use the computer's IPv4 address and port `3000`.
+На компьютере откройте [localhost:3000](http://localhost:3000). С телефона в той же сети откройте `http://<IPv4-адрес-компьютера>:3000`. IPv4-адрес можно посмотреть командой `ipconfig`.
 
-The setup script creates a local `.env`, a PostgreSQL cluster on `127.0.0.1:5433`, applies all migrations, and creates the local administrator and starting venue records. Login details are written to ignored `*.local.txt` files on that computer.
+## Ручная настройка
 
-## Manual setup
-
-Create a PostgreSQL database and user, then copy `site/.env.example` to `site/.env` and set `DATABASE_URL`.
+Создайте базу PostgreSQL и роль с доступом к ней. Скопируйте `site/.env.example` в `site/.env` и укажите строку подключения в `DATABASE_URL`.
 
 ```sh
 cd site
@@ -39,12 +43,21 @@ node --env-file=.env prisma/showcase.mjs
 npm run dev
 ```
 
-The Prisma schema is in `site/prisma/schema.prisma`. Migrations are applied by `prisma migrate deploy`; starting venue records are created by `prisma/showcase.mjs`.
+Для встроенной карты можно указать ключ JavaScript API Яндекс Карт в кабинете администратора. Для отправки писем при восстановлении пароля настройте `FOODSHARE_URL` и параметры SMTP. Для локальной проверки укажите `FOODSHARE_RESET_MODE=local`. Ссылка будет сохраняться в `site/password-reset-mail.local.txt`.
 
-## Build
+## Сборка и запуск
 
 ```sh
 cd site
 npm run build
 npm run start
 ```
+
+## Структура репозитория
+
+- [Сайт FoodShare](site/) использует Next.js, React и TypeScript.
+- [Схема Prisma](site/prisma/schema.prisma) и [миграции](site/prisma/migrations/) описывают базу PostgreSQL.
+- [Материалы лабораторных работ](labs/README.md) и [регламент Git Flow](docs/git-flow.md) находятся в папках `labs` и `docs`.
+
+Для запуска проверок Python из корня репозитория используйте Python 3.12 и команду `python -m unittest discover -s tests -v`. GitHub Actions запускает эти проверки при отправке изменений и создании pull request.
+
